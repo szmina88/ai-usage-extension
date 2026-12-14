@@ -9,7 +9,7 @@ Start with local examples. Most parser and interface changes can be tested witho
 Use Node.js 24.15.0 and npm 11. See [package.json](../../package.json) for other supported Node versions. The archive verifier uses the Python 3.10+ standard library.
 
 ```sh
-git clone https://github.com/szmina88/ai-usage-extension.git
+git clone --single-branch --branch chrome-store-candidate https://github.com/szmina88/ai-usage-extension.git
 cd ai-usage-extension
 npm ci
 npm run check

@@ -8,17 +8,18 @@
 
 ## 选择安装文件
 
-在 [v2.0.0 发布页](https://github.com/szmina88/ai-usage-extension/releases/tag/v2.0.0) 的 Assets 区域下载对应的文件。GitHub 自动提供的 Source code 压缩包需要先构建，无法直接加载。
+在本分支按[开发指南](development.md)构建安装包。候选版要求 Chrome 116 或更新版本。GitHub v2.0.0 附件仍是之前的稳定版。
 
 | 浏览器 | 文件名 | 管理地址 |
 | --- | --- | --- |
-| Chrome | `ai-usage-extension-chrome-v2.0.0.zip` | `chrome://extensions` |
-| Edge | `ai-usage-extension-edge-v2.0.0.zip` | `edge://extensions` |
+| Chrome | `ai-usage-extension-chrome-v2.0.1.zip` | `chrome://extensions` |
+| Edge | `ai-usage-extension-edge-v2.0.1.zip` | `edge://extensions` |
 
 1. 将 ZIP 解压到准备长期保留的文件夹。打开该文件夹，应能看到 `manifest.json`、`popup.html` 和 `background.js`。
 2. 把表格中的管理地址粘贴到对应浏览器的地址栏并打开。开启开发者模式，选择「加载已解压的扩展程序」或「加载解压缩的扩展」。
-3. 选中包含 `manifest.json` 的那一级文件夹。确认列表中出现「AI 用量统计」和版本号 2.0.0。
-4. 在工具栏的扩展菜单中固定图标。点击图标打开弹窗，齿轮按钮进入设置，侧边栏按钮打开详细统计。
+3. 选中包含 `manifest.json` 的那一级文件夹。确认列表中出现「AI 用量统计」和版本号 2.0.1。
+4. 点击扩展图标，选择「查看并授权」。阅读账号资料、用量、同步和导出说明后，选择「同意并申请网站权限」并完成浏览器授权。若选择「暂不启用」或拒绝权限，扩展不会读取网站。
+5. 授权后刷新已打开的相关网页。浏览器重启会清除读数。设置中的「停止读取并清除会话数据」可撤回授权，之后请刷新相关标签页。
 
 如果设备由单位管理且禁止加载扩展，请联系管理员。浏览器安装说明见 [Chrome 文档](https://developer.chrome.com/docs/extensions/get-started/tutorial/hello-world)和 [Edge 文档](https://learn.microsoft.com/en-us/microsoft-edge/extensions/getting-started/extension-sideloading)。
 

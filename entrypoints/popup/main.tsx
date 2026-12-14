@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import React from 'react';
+import { ConsentGate } from '../../src/components/ConsentGate';
 import ReactDOM from 'react-dom/client';
 import '../../src/styles/glass-theme.css';
 import { PopupApp } from './PopupApp';
@@ -10,7 +11,7 @@ const rootEl = document.getElementById('root');
 if (rootEl) {
   ReactDOM.createRoot(rootEl).render(
     <React.StrictMode>
-      <PopupApp />
+      <ConsentGate page="popup"><PopupApp /></ConsentGate>
     </React.StrictMode>,
   );
 }

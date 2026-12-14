@@ -8,7 +8,6 @@
  */
 import { defineBackground } from 'wxt/utils/define-background';
 import {
-  parseGeminiExecuteQueryResponse,
   parseGeminiUsageFromHtml,
   parseGoogleOneCreditsFromHtml,
 } from '../src/adapter/geminiHtmlParser';
@@ -18,12 +17,11 @@ import {
   SnapshotManager,
 } from '../src/background/snapshotManager';
 import { getStoredSettings } from '../src/shared/storage';
+import { SiteAccess } from '../src/background/siteAccess';
+import { hasApprovedAccess, isConsentAction, isConsentPage } from '../src/shared/consent';
 import { STORAGE_KEYS } from '../src/shared/types';
 
 const GEMINI_USAGE_URL = 'https://gemini.google.com/usage';
-const GEMINI_ORIGIN = 'https://gemini.google.com';
-const EXECUTE_QUERY_PATH_PREFIX =
-  '/_/BardChatUi/graphql/schemas/GEMINI_WEB_GRAPHQL/executeQuery?';
 const GOOGLE_ONE_ACTIVITY_URL = 'https://one.google.com/ai/activity';
 const ASYNC_SYNC_COOLDOWN_MS = 25_000;
 const HARVEST_TAB_COOLDOWN_MS = 55_000;
@@ -31,29 +29,26 @@ const HARVEST_TAB_FORCE_COOLDOWN_MS = 12_000;
 const HARVEST_TAB_TIMEOUT_MS = 16_000;
 const HARVEST_TAB_CLOSE_GRACE_MS = 400;
 
-function isValidExecuteQueryRelativeUrl(raw: unknown): raw is string {
-  if (typeof raw !== 'string') return false;
-  if (raw.length === 0 || raw.length > 4096) return false;
-  if (!raw.startsWith(EXECUTE_QUERY_PATH_PREFIX)) return false;
-  if (/[\r\n\s]/.test(raw) || raw.includes('//')) return false;
-  try {
-    return decodeURIComponent(raw).includes('includeUsageLimits');
-  } catch {
-    return raw.includes('includeUsageLimits');
-  }
-}
-
 function isOwnExtensionPageSender(sender: chrome.runtime.MessageSender): boolean {
   const runtimeId = typeof chrome !== 'undefined' ? chrome.runtime?.id : undefined;
   return Boolean(runtimeId && sender.id === runtimeId && !sender.tab);
 }
 
 export default defineBackground(() => {
-  const manager = new SnapshotManager({
+  const newManager = () => new SnapshotManager({
     storage: createChromeSnapshotStorageAdapter(),
     runtimeId: typeof chrome !== 'undefined' ? chrome.runtime?.id : undefined,
   });
 
+  let manager = newManager();
+  let lifecycle = new AbortController();
+  const pending = new Set<Promise<unknown>>();
+  // Drain pending writes before clearing a revoked session.
+  function track<T>(work: Promise<T>): Promise<T> {
+    pending.add(work);
+    void work.then(() => pending.delete(work), () => pending.delete(work));
+    return work;
+  }
   let geminiSyncInFlight = false;
   let lastGeminiSyncAt = 0;
 
@@ -109,7 +104,8 @@ export default defineBackground(() => {
    * closes that tab automatically the moment data is captured (or on safety timeout).
    */
   const triggerSilentUsageTabHarvest = async (force: boolean): Promise<boolean> => {
-    if (typeof chrome === 'undefined' || !chrome.tabs?.create) {
+    const { signal } = lifecycle;
+    if (signal.aborted || typeof chrome === 'undefined' || !chrome.tabs?.create) {
       return false;
     }
     if (activeHarvestTabId !== null) {
@@ -147,6 +143,7 @@ export default defineBackground(() => {
     }
 
     // 2. Open an inactive background tab (never steals focus or closes the popup)
+    if (signal.aborted) return false;
     lastHarvestAttemptAt = Date.now();
     try {
       const created = await chrome.tabs.create({
@@ -158,6 +155,10 @@ export default defineBackground(() => {
       }
       const tabId = created.id;
       activeHarvestTabId = tabId;
+      if (signal.aborted) {
+        closeHarvestTab(tabId);
+        return false;
+      }
       harvestCleanupTimer = setTimeout(() => {
         closeHarvestTab(tabId);
       }, HARVEST_TAB_TIMEOUT_MS);
@@ -171,7 +172,10 @@ export default defineBackground(() => {
     targets: ReadonlyArray<'gemini-usage' | 'google-one-credits'>,
     force = false,
   ): Promise<{ ok: boolean; harvesting?: boolean }> => {
+    const { signal } = lifecycle;
+    const currentManager = manager;
     const settings = await getStoredSettings();
+    if (!await hasApprovedAccess() || signal.aborted) return { ok: false };
     if (!settings.enableGeminiStats) {
       closeHarvestTab();
       return { ok: true, harvesting: false };
@@ -189,7 +193,7 @@ export default defineBackground(() => {
       if (targets.includes('google-one-credits')) {
         try {
           const res = await fetch(GOOGLE_ONE_ACTIVITY_URL, {
-            method: 'GET',
+            method: 'GET', signal,
             credentials: 'include',
             headers: { Accept: 'text/html,application/xhtml+xml' },
           });
@@ -199,7 +203,8 @@ export default defineBackground(() => {
               sourceUrl: GOOGLE_ONE_ACTIVITY_URL,
             });
             if (parsed.status === 'available') {
-              await manager.applyInternalGeminiPatch({
+              if (signal.aborted) return { ok: false };
+              await currentManager.applyInternalGeminiPatch({
                 source: 'google-one-credits',
                 data: parsed,
               });
@@ -213,65 +218,39 @@ export default defineBackground(() => {
       if (targets.includes('gemini-usage')) {
         let syncedUsagePeriods = false;
 
-        // Fast path 1: Replay dynamically-captured executeQuery GraphQL URL (zero tabs)
+        // Only request the published usage page. Do not replay a private query from another tab.
         try {
-          const stored = await chrome.storage.local.get(STORAGE_KEYS.GEMINI_QUERY_URL);
-          const cachedQueryUrl = stored[STORAGE_KEYS.GEMINI_QUERY_URL];
-          if (isValidExecuteQueryRelativeUrl(cachedQueryUrl)) {
-            const gqlRes = await fetch(`${GEMINI_ORIGIN}${cachedQueryUrl}`, {
-              method: 'GET',
-              credentials: 'include',
-            });
-            if (gqlRes.ok) {
-              const rawText = await gqlRes.text();
-              const parsedGql = parseGeminiExecuteQueryResponse(rawText, {
-                sourceUrl: GEMINI_USAGE_URL,
+          const res = await fetch(GEMINI_USAGE_URL, {
+            method: 'GET', signal,
+            credentials: 'include',
+            headers: { Accept: 'text/html,application/xhtml+xml' },
+          });
+          if (res.ok) {
+            const html = await res.text();
+            const parsed = parseGeminiUsageFromHtml(html, { sourceUrl: GEMINI_USAGE_URL });
+            if (parsed.status === 'available' && parsed.periods.length > 0) {
+              if (signal.aborted) return { ok: false };
+              await currentManager.applyInternalGeminiPatch({
+                source: 'gemini-usage',
+                data: parsed,
               });
-              if (parsedGql && parsedGql.status === 'available' && parsedGql.periods.length > 0) {
-                await manager.applyInternalGeminiPatch({
-                  source: 'gemini-usage',
-                  data: parsedGql,
-                });
-                syncedUsagePeriods = true;
-              }
+              syncedUsagePeriods = true;
+            } else if (parsed.status === 'signed-out') {
+              if (signal.aborted) return { ok: false };
+              await currentManager.applyInternalGeminiPatch({
+                source: 'gemini-usage',
+                data: parsed,
+              });
+              syncedUsagePeriods = true;
             }
           }
         } catch {
-          // Fall through
+          // Fall through to silent background tab harvest
         }
 
-        // Fast path 2: Direct SSR HTML fetch (zero tabs if Google serves SSR usage)
+        // If direct requests lack the data, briefly open the usage page in a background tab.
         if (!syncedUsagePeriods) {
-          try {
-            const res = await fetch(GEMINI_USAGE_URL, {
-              method: 'GET',
-              credentials: 'include',
-              headers: { Accept: 'text/html,application/xhtml+xml' },
-            });
-            if (res.ok) {
-              const html = await res.text();
-              const parsed = parseGeminiUsageFromHtml(html, { sourceUrl: GEMINI_USAGE_URL });
-              if (parsed.status === 'available' && parsed.periods.length > 0) {
-                await manager.applyInternalGeminiPatch({
-                  source: 'gemini-usage',
-                  data: parsed,
-                });
-                syncedUsagePeriods = true;
-              } else if (parsed.status === 'signed-out') {
-                await manager.applyInternalGeminiPatch({
-                  source: 'gemini-usage',
-                  data: parsed,
-                });
-                syncedUsagePeriods = true;
-              }
-            }
-          } catch {
-            // Fall through to silent background tab harvest
-          }
-        }
-
-        // Fallback 3: Automatic silent background tab harvest (active: false -> auto-close)
-        if (!syncedUsagePeriods) {
+          if (signal.aborted) return { ok: false };
           harvesting = await triggerSilentUsageTabHarvest(force);
         }
       }
@@ -303,10 +282,23 @@ export default defineBackground(() => {
     });
   }
 
-  // Restore snapshot and read metadata immediately when the Service Worker wakes
-  void manager.restoreFromStorage().catch(() => {
-    // Ignore storage restore errors during early startup; next message will retry hydration
+  const access = new SiteAccess(async () => {
+    lifecycle.abort();
+    closeHarvestTab();
+    await Promise.allSettled([...pending]);
+    manager = newManager();
+    lastGeminiSyncAt = 0;
+    lastHarvestAttemptAt = 0;
   });
+
+  const reconcile = () => {
+    void access.update('ACCESS_STATUS').then(enabled => {
+      if (enabled && lifecycle.signal.aborted) lifecycle = new AbortController();
+    }).catch(() => undefined);
+  };
+  chrome.runtime.onInstalled.addListener(reconcile);
+  chrome.runtime.onStartup.addListener(reconcile);
+  chrome.permissions.onRemoved.addListener(reconcile);
 
   // Configure side panel behavior safely for Chrome & Microsoft Edge compatibility
   try {
@@ -322,7 +314,20 @@ export default defineBackground(() => {
     // Ignore if chrome.sidePanel is unavailable in the host browser
   }
 
-  chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
+  async function dispatch(message: unknown, sender: chrome.runtime.MessageSender,
+                          sendResponse: (response: unknown) => void) {
+    const type = (message as { type?: unknown } | null)?.type;
+    if (isConsentAction(type)) {
+      if (!isConsentPage(sender, type)) return sendResponse({ ok: false });
+      const enabled = await access.update(type);
+      if (enabled && lifecycle.signal.aborted) lifecycle = new AbortController();
+      return sendResponse({ ok: true, enabled });
+    }
+    const signal = lifecycle.signal;
+    if (sender.id !== chrome.runtime.id || !(await hasApprovedAccess()) || signal.aborted) {
+      return sendResponse({ ok: false });
+    }
+
     if (
       typeof message === 'object' &&
       message !== null &&
@@ -340,14 +345,13 @@ export default defineBackground(() => {
               t === 'gemini-usage' || t === 'google-one-credits',
           )
         : ['gemini-usage', 'google-one-credits'];
-      void runGeminiBackgroundAsyncSync(targets, force)
+      await track(runGeminiBackgroundAsyncSync(targets, force))
         .then((res) => sendResponse(res))
         .catch(() => sendResponse({ ok: false }));
-      return true;
+      return;
     }
 
-    void manager
-      .handleMessage(message, sender)
+    await track(manager.handleMessage(message, sender))
       .then((response) => {
         if (
           typeof message === 'object' &&
@@ -355,6 +359,7 @@ export default defineBackground(() => {
           ((message as { type?: unknown }).type === 'GEMINI_CLEAR_DATA' ||
             (message as { type?: unknown }).type === 'USAGE_CLEAR_DATA')
         ) {
+          closeHarvestTab();
           lastGeminiSyncAt = 0;
           lastHarvestAttemptAt = 0;
         }
@@ -385,6 +390,10 @@ export default defineBackground(() => {
         });
       });
 
+  }
+
+  chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
+    void dispatch(message, sender, sendResponse).catch(() => sendResponse({ ok: false }));
     // Keep message channel open for async response
     return true;
   });

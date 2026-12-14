@@ -337,7 +337,7 @@ export const JA_MESSAGES: Record<MessageKey, string> = {
   'options.geminiMasterTitle': 'Gemini 統計を有効にする（マスタースイッチ）',
   'options.geminiMasterDesc': 'オフにすると Gemini の同期・表示・出力が停止します。既存のキャッシュは別途削除してください。',
   'options.cacheTitle': 'ローカルキャッシュ',
-  'options.cacheDesc': 'アカウントと使用量の情報をこのブラウザに保存します。同期時にはログイン中のセッションで各サービスにリクエストを送ります。',
+  'options.cacheDesc': 'アカウント情報と使用量は現在のブラウザセッション中のみ保持します。同期には現在のログイン状態を使用します。',
   'options.chatgptStatus': 'ChatGPT の状態',
   'options.lastUpdated': '最終更新',
   'options.savedCount': '保存済み項目数',

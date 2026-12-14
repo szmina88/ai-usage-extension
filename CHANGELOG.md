@@ -1,5 +1,11 @@
 # 版本记录 · Changelog
 
+## 2.0.1 · Chrome 商店候选版 · Store candidate
+
+选择同意并授予网站访问权限后，扩展才会在三个指定网站注册脚本。用量、账号与读取状态只保留在浏览器会话中。升级时会清除旧版持久化用量记录。后台不再跨标签页复用 Gemini 查询地址。可在设置中撤回授权。
+
+The extension registers scripts on three sites only after consent and browser approval. Usage, account and status data stay in session memory. Upgrading removes earlier disk-backed readings. The worker no longer replays Gemini queries across tabs. Settings include a revocation control.
+
 ## [2.0.0](https://github.com/szmina88/ai-usage-extension/releases/tag/v2.0.0) · 2026-12-14
 
 ### 首次开源发布

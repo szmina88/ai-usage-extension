@@ -8,30 +8,24 @@
 
 *图中数字均为示例。预览使用扩展自带的界面组件，实际使用时可在平台之间切换。*
 
-## 安装 v2.0.0
+## Chrome 商店候选版 2.0.1
 
-| 浏览器 | 安装包 | 扩展管理页 |
-| --- | --- | --- |
-| Google Chrome | [下载 Chrome 版](https://github.com/szmina88/ai-usage-extension/releases/download/v2.0.0/ai-usage-extension-chrome-v2.0.0.zip) | `chrome://extensions` |
-| Microsoft Edge | [下载 Edge 版](https://github.com/szmina88/ai-usage-extension/releases/download/v2.0.0/ai-usage-extension-edge-v2.0.0.zip) | `edge://extensions` |
+这个分支用于测试首次授权和会话存储，尚未提交 Chrome 应用商店审核。需要现有的开源安装包时，请前往 [v2.0.0 发布页](https://github.com/szmina88/ai-usage-extension/releases/tag/v2.0.0)。两个版本的数据保存方式不同。
 
-解压对应的 ZIP，在扩展管理页开启开发者模式，点击「加载已解压的扩展程序」，选择直接包含 `manifest.json` 的目录。请保留这个目录，浏览器会从这里加载文件。
+- 在 Chrome 116 或更新版本中[加载构建目录](docs/zh-CN/guide.md)，打开工具栏弹窗，选择「查看并授权」。在设置页阅读说明后自行决定是否启用。
+- 选择「同意并申请网站权限」并完成浏览器授权后，扩展才会在指定网站加载脚本。请刷新已经打开的相关网页。选择「暂不启用」会保持关闭。
+- 用量、账号资料和读取状态仅保留在当前浏览器会话中。重启浏览器后重新获取。偏好设置和授权决定会保留。升级会删除旧版持久化的用量记录。
+- 在设置页选择「停止读取并清除会话数据」可以撤回授权。请刷新相关标签页并单独删除不再需要的 JSON 报告。
 
-[查看发布说明](https://github.com/szmina88/ai-usage-extension/releases/tag/v2.0.0) · [下载 SHA-256 校验值](https://github.com/szmina88/ai-usage-extension/releases/download/v2.0.0/SHA256SUMS.txt)
-
-[下载中英文离线手册](https://github.com/szmina88/ai-usage-extension/releases/download/v2.0.0/ai-usage-extension-docs-v2.0.0.zip)。解压后打开 `index.html` 阅读中文，或打开 `en.html` 阅读英文。手册附有可编辑的 Markdown 原文和示意图。
-
-## 使用前请了解
-
-扩展将用量和部分账号资料保存在当前浏览器中。它会读取页面及部分网络响应，也会利用当前登录状态向相关服务请求更新。同步 Gemini 时可能短暂打开后台标签页。导出的 JSON 可能包含邮箱、昵称和活动记录，请妥善保管。
-
-[OpenAI 个人服务条款](https://openai.com/policies/terms-of-use/)限制自动或程序化提取数据。请先确认你的使用场景获得许可。你可以使用离线示例了解界面和运行测试，无需登录任何服务。
+扩展可利用当前登录状态自动请求更新。Google 同步可能短暂打开后台标签页。请查阅[隐私政策](PRIVACY.md)和 [OpenAI 个人服务条款](https://openai.com/policies/terms-of-use/)，仅在获准的环境中使用。
 
 ## 从源码运行
 
-建议使用 Node.js 24.15.0 和 npm。在项目根目录执行以下命令。
+建议使用 Node.js 24.15.0 和 npm。从空目录开始执行以下命令。
 
 ```sh
+git clone --branch chrome-store-candidate --single-branch https://github.com/szmina88/ai-usage-extension.git
+cd ai-usage-extension
 npm ci
 npm run check
 npm run preview

@@ -337,7 +337,7 @@ export const EN_MESSAGES: Record<MessageKey, string> = {
   'options.geminiMasterTitle': 'Enable Gemini Stats (Master Switch)',
   'options.geminiMasterDesc': 'Turn off Gemini sync, display and export. Clear existing data separately.',
   'options.cacheTitle': 'Local Cache',
-  'options.cacheDesc': 'Account and usage data stay in this browser. Sync sends requests to the providers using your current session.',
+  'options.cacheDesc': 'Account details and usage last only for this browser session. Updates use your current sign-in.',
   'options.chatgptStatus': 'ChatGPT Status',
   'options.lastUpdated': 'Last Updated',
   'options.savedCount': 'Saved Metrics',

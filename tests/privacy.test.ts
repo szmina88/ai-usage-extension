@@ -8,31 +8,31 @@ import { STORAGE_KEYS } from '../src/shared/types';
 
 afterEach(() => vi.unstubAllGlobals());
 
-function mockLocalStorage() {
-  const local = {
+function mockSessionStorage() {
+  const session = {
     remove: vi.fn().mockResolvedValue(undefined),
     set: vi.fn().mockResolvedValue(undefined),
   };
-  vi.stubGlobal('chrome', { storage: { local } });
-  return local;
+  vi.stubGlobal('chrome', { storage: { session } });
+  return session;
 }
 
-describe('Local data controls', () => {
+describe('Session data controls', () => {
   it('clears the Gemini query and snapshot together, leaving other settings alone', async () => {
-    const local = mockLocalStorage();
+    const session = mockSessionStorage();
     await clearLocalGeminiData();
-    expect(local.remove.mock.calls).toEqual([[[STORAGE_KEYS.GEMINI, STORAGE_KEYS.GEMINI_QUERY_URL]]]);
-    expect(local.set).not.toHaveBeenCalled();
+    expect(session.remove.mock.calls).toEqual([[[STORAGE_KEYS.GEMINI, STORAGE_KEYS.GEMINI_QUERY_URL]]]);
+    expect(session.set).not.toHaveBeenCalled();
   });
 
   it('resets the read state and clears data from both providers without resetting preferences', async () => {
-    const local = mockLocalStorage();
+    const session = mockSessionStorage();
     await clearLocalQuotaData();
-    expect(local.remove).toHaveBeenCalledExactlyOnceWith([
+    expect(session.remove).toHaveBeenCalledExactlyOnceWith([
       STORAGE_KEYS.SNAPSHOT, STORAGE_KEYS.CHANNELS, STORAGE_KEYS.TELEMETRY,
       STORAGE_KEYS.GEMINI, STORAGE_KEYS.GEMINI_QUERY_URL,
     ]);
-    expect(local.set).toHaveBeenCalledExactlyOnceWith({
+    expect(session.set).toHaveBeenCalledExactlyOnceWith({
       [STORAGE_KEYS.READ_META]: { state: 'waiting-for-usage', updatedAt: expect.any(String) },
     });
   });

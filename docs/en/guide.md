@@ -8,17 +8,18 @@ Read the [privacy guide](privacy.md) before installation. To explore without con
 
 ## Choose the browser package
 
-Open the [v2.0.0 release](https://github.com/szmina88/ai-usage-extension/releases/tag/v2.0.0) and find **Assets**. GitHub also provides source archives that require a build first.
+Build this branch using the [development guide](development.md). The candidate requires Chrome 116 or later. The v2.0.0 release assets remain the earlier version.
 
 | Browser | ZIP | Extensions page |
 | --- | --- | --- |
-| Chrome | `ai-usage-extension-chrome-v2.0.0.zip` | `chrome://extensions` |
-| Edge | `ai-usage-extension-edge-v2.0.0.zip` | `edge://extensions` |
+| Chrome | `ai-usage-extension-chrome-v2.0.1.zip` | `chrome://extensions` |
+| Edge | `ai-usage-extension-edge-v2.0.1.zip` | `edge://extensions` |
 
 1. Extract the ZIP into a permanent folder. Check that `manifest.json`, `popup.html` and `background.js` are together.
 2. Enter the address from the table in the browser you chose. Enable **Developer mode** and select **Load unpacked**.
-3. Choose the folder containing `manifest.json`. Look for **AI Usage Stats** version 2.0.0 in the list.
-4. Pin the extension in the toolbar. Click its icon for the popup, the gear for settings or the side panel icon for details.
+3. Choose the folder containing `manifest.json`. Look for **AI Usage Stats** version 2.0.1 in the list.
+4. Open the popup and choose **Review access**. Read the notice and decide whether to allow access. Choose **Agree and request site access** and grant site permissions to enable it. Deferring or denying keeps the extension off.
+5. Reload open provider tabs. Restarting the browser clears readings. To revoke, choose **Stop access and clear session data** in settings and reload the relevant tabs.
 
 If your organization blocks local extensions, contact your administrator. See the installation guides for [Chrome](https://developer.chrome.com/docs/extensions/get-started/tutorial/hello-world) and [Edge](https://learn.microsoft.com/en-us/microsoft-edge/extensions/getting-started/extension-sideloading).
 

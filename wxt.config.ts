@@ -3,6 +3,7 @@
 
 import { defineConfig } from 'wxt';
 import pkg from './package.json';
+import { ACCESS } from './src/shared/consent';
 
 function resolveTargetBrand(): 'edge' | 'chrome' {
   const argv =
@@ -30,6 +31,14 @@ export default defineConfig({
     artifactTemplate: `${brand}/${pkg.name}-${brand}-v{{packageVersion}}{{modeSuffix}}.zip`,
   },
   hooks: {
+    // WXT promotes runtime content-script matches to required hosts by default.
+    // Preserve only optional access, and fail if an unexpected site is introduced.
+    'build:manifestGenerated'(wxt, manifest) {
+      if (wxt.config.mode === 'production' && manifest.host_permissions?.some((site: string) => !ACCESS.origins.includes(site))) {
+        throw new Error('Unexpected host permission in the store build');
+      }
+      delete manifest.host_permissions;
+    },
     // The same notices must ship with unpacked builds and both release archives.
     'build:publicAssets'(wxt, assets) {
       for (const name of ['LICENSE', 'NOTICE', 'THIRD_PARTY_NOTICES.txt']) {
@@ -42,8 +51,9 @@ export default defineConfig({
     description: '__MSG_extDescription__',
     version: pkg.version,
     default_locale: 'zh_CN',
-    permissions: ['storage', 'sidePanel'],
-    host_permissions: ['https://gemini.google.com/*', 'https://one.google.com/*'],
+    minimum_chrome_version: '116',
+    permissions: ['storage', 'sidePanel', 'scripting'],
+    optional_host_permissions: ACCESS.origins,
     icons: {
       16: 'icon/16.png',
       32: 'icon/32.png',

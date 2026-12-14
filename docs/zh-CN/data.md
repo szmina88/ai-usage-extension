@@ -45,7 +45,9 @@
 
 一般消息的 `ok` 表示处理是否成功。`deduplicated` 表示读数没有变化，`ignoredStale` 表示已有更新的数据。收到成功响应不一定代表写入了新记录。
 
-## 本地存储
+## 授权与存储
+
+`ACCESS_STATUS` 检查授权。只有设置页可以请求 `ACCESS_ACCEPT` 或 `ACCESS_REVOKE`。后台核对发送方、当前授权版本和站点权限。`usageAccessRevision`、`usageSettingsV1` 和 `usageActivePlatformV1` 保存在 `chrome.storage.local`。其余读数和读取状态只使用 `chrome.storage.session`。
 
 | 键名 | 内容 |
 | --- | --- |
@@ -54,7 +56,7 @@
 | `usageReadMetaV1` | 读取状态、更新时间和上次读数提示。 |
 | `usageTelemetryV1` | 账号资料、用量明细、统计窗口和最近的请求错误。 |
 | `geminiSnapshotV1` | Gemini 额度、Google One 点数、账号资料和账号差异提示。 |
-| `geminiExecuteQueryUrlV1` | 缓存的相对查询地址，可能包含参数。请勿公开。 |
+| `geminiExecuteQueryUrlV1` | 旧版字段，升级时删除。新查询地址只在来源页面的内存中使用。 |
 | `usageSettingsV1`、`usageActivePlatformV1` | 外观、语言、功能开关和当前平台。 |
 | `usagePreviewV1` | 旧预览功能保留的键。当前设置页没有模拟数据开关。 |
 

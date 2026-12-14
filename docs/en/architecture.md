@@ -4,6 +4,8 @@
 
 Both browser targets use the same TypeScript and React sources. [WXT](../../wxt.config.ts) selects the output folder and archive name for each build. Each package contains four content scripts, a service worker and three extension pages.
 
+The [consent screen](../../src/components/ConsentGate.tsx) keeps data hooks unmounted until approval. Only the options page can enable access. The [worker](../../src/background/siteAccess.ts) checks the disclosure revision and all three optional origins before registering the four scripts with `chrome.scripting`. Registrations last for one session and are checked again on startup. Revocation stops updates, unregisters the scripts and clears the session. Reload previously open pages as well.
+
 ![Page scripts and isolated readers send updates to the worker. The interface reads browser storage and can export a report on request.](../assets/architecture-en.svg)
 
 The diagram follows a reading from a tab. The worker can also request Google usage directly. Export requires a user action.
@@ -36,7 +38,7 @@ The [regression suite](../../tests/telemetryRegression.test.ts) covers merging, 
 
 `SnapshotManager.enqueue` serializes updates in one worker instance. A failed operation leaves the queue ready for the next. Methods ending in `Locked` run inside the queue. Waiting for a task queued behind the current one would deadlock.
 
-A worker restart restores saved records. An older single snapshot can populate the `usage-page` source. Storage writes span several keys and the UI may briefly see partial changes. Timers, in-flight request flags and account comparison hints have shorter lifetimes than stored readings.
+When a worker wakes in the same session it can restore readings from `chrome.storage.session`. Restarting the browser, updating, reloading or disabling the extension clears session storage. Only preferences, the active provider and consent persist on disk.
 
 An explicit sign-out event clears ChatGPT records. HTTP 401 alone marks the session signed out while retaining earlier records. HTTP 403 and 429 preserve cached results and record an error. Clear the local cache before switching accounts within one profile.
 

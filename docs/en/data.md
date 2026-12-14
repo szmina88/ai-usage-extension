@@ -45,7 +45,9 @@ The [validator](../../src/shared/validation.ts) checks the schema version, sourc
 
 A successful `ok` response can include `deduplicated` for unchanged data or `ignoredStale` when a newer reading already exists. Success alone does not indicate that storage changed.
 
-## Local storage
+## Access and storage
+
+`ACCESS_STATUS` checks access. Only the options page may request `ACCESS_ACCEPT` or `ACCESS_REVOKE`. The worker checks sender, disclosure version and site permissions. Only `usageAccessRevision`, `usageSettingsV1` and `usageActivePlatformV1` persist in `chrome.storage.local`. Readings and status use `chrome.storage.session`.
 
 | Key | Contents |
 | --- | --- |
@@ -54,7 +56,7 @@ A successful `ok` response can include `deduplicated` for unchanged data or `ign
 | `usageReadMetaV1` | Read state, update time and a flag for older data. |
 | `usageTelemetryV1` | Profile, usage details, date windows and last request error. |
 | `geminiSnapshotV1` | Gemini limits, Google One credits, profile and mismatch warning. |
-| `geminiExecuteQueryUrlV1` | A cached relative query URL. Its parameters may be sensitive. |
+| `geminiExecuteQueryUrlV1` | Removed during upgrade. New query paths stay in the originating page’s memory. |
 | `usageSettingsV1` and `usageActivePlatformV1` | Appearance, language, feature switches and selected provider. |
 | `usagePreviewV1` | A legacy preview key. The current options page has no simulation switch. |
 

@@ -8,30 +8,24 @@ Check your remaining ChatGPT and Gemini allowances and reset times from the Chro
 
 *Both examples use the shipping React components and invented values. The extension displays one provider at a time.*
 
-## Install v2.0.0
+## Chrome Web Store candidate 2.0.1
 
-| Browser | Package | Extensions page |
-| --- | --- | --- |
-| Google Chrome | [Download for Chrome](https://github.com/szmina88/ai-usage-extension/releases/download/v2.0.0/ai-usage-extension-chrome-v2.0.0.zip) | `chrome://extensions` |
-| Microsoft Edge | [Download for Edge](https://github.com/szmina88/ai-usage-extension/releases/download/v2.0.0/ai-usage-extension-edge-v2.0.0.zip) | `edge://extensions` |
+This branch tests consent and session storage. It has not been published in the Chrome Web Store. The [v2.0.0 release](https://github.com/szmina88/ai-usage-extension/releases/tag/v2.0.0) remains available with its original storage behavior.
 
-Extract the ZIP to a permanent folder. Enable developer mode on the extensions page, choose **Load unpacked** and select the folder containing `manifest.json`. Keep the folder in place while the extension is installed.
+- [Load the build](docs/en/guide.md) in Chrome 116 or later. Open the popup, choose **Review access** and read the disclosure in settings.
+- Scripts run only after you choose **Agree and request site access** and grant the browser permissions. Reload any open provider tabs. Choosing **Not now** keeps access off.
+- Account details, readings and status last for the current browser session. Preferences and consent survive a browser restart. Upgrading removes legacy readings stored on disk.
+- Choose **Stop access and clear session data** in settings to revoke access. Reload provider tabs and delete any unwanted JSON downloads separately.
 
-[Release notes](https://github.com/szmina88/ai-usage-extension/releases/tag/v2.0.0) · [SHA-256 checksums](https://github.com/szmina88/ai-usage-extension/releases/download/v2.0.0/SHA256SUMS.txt)
-
-[Download the offline handbook](https://github.com/szmina88/ai-usage-extension/releases/download/v2.0.0/ai-usage-extension-docs-v2.0.0.zip). Extract the archive, then open `en.html` for English or `index.html` for Chinese. The package includes editable Markdown and illustrations.
-
-## Before you use it
-
-The extension stores usage and some account details in your browser. It reads page content and selected network responses, and it requests updates from the providers using your signed-in session. A background tab may briefly appear during Gemini sync. Keep exported JSON private because it can contain email addresses, display names and activity.
-
-[OpenAI’s Terms of Use](https://openai.com/policies/terms-of-use/) restrict automated or programmatic data extraction. Check that your intended use is permitted. To explore the interface or run the tests offline, use the included samples without signing in.
+The extension can request updates using an existing session. Google sync may briefly open a background tab. Read the [privacy policy](PRIVACY.md#english) and [OpenAI’s Terms of Use](https://openai.com/policies/terms-of-use/). Use only where permitted.
 
 ## Build from source
 
-Use Node.js 24.15.0 and npm. In the repository root, run
+Use Node.js 24.15.0 and npm. From an empty directory, run
 
 ```sh
+git clone --branch chrome-store-candidate --single-branch https://github.com/szmina88/ai-usage-extension.git
+cd ai-usage-extension
 npm ci
 npm run check
 npm run preview

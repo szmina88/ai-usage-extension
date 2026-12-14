@@ -6,6 +6,7 @@
  * different accounts. Send independent patches with their own observation times.
  * The background worker compares account hints when both are available.
  */
+import { watchRevocation } from '../src/shared/pageLifetime';
 import { defineContentScript } from 'wxt/utils/define-content-script';
 import {
   computeGoogleAccountHash,
@@ -110,6 +111,7 @@ function computeGeminiPatchFingerprint(patch: GeminiTelemetryPatch): string {
 }
 
 export default defineContentScript({
+  registration: 'runtime',
   matches: ['https://gemini.google.com/*', 'https://one.google.com/*'],
   runAt: 'document_idle',
   world: 'ISOLATED',
@@ -267,34 +269,15 @@ export default defineContentScript({
       });
     };
 
-    const loadCachedExecuteQueryUrl = async (): Promise<string | null> => {
-      if (typeof chrome === 'undefined' || !chrome.storage?.local) {
-        return null;
-      }
-      try {
-        const result = await chrome.storage.local.get(STORAGE_KEYS.GEMINI_QUERY_URL);
-        const stored = result[STORAGE_KEYS.GEMINI_QUERY_URL];
-        return isValidExecuteQueryRelativeUrl(stored) ? stored : null;
-      } catch {
-        return null;
-      }
-    };
-
-    const persistExecuteQueryUrl = async (queryUrl: string): Promise<void> => {
-      if (!isValidExecuteQueryRelativeUrl(queryUrl)) return;
-      if (typeof chrome === 'undefined' || !chrome.storage?.local) return;
-      try {
-        await chrome.storage.local.set({ [STORAGE_KEYS.GEMINI_QUERY_URL]: queryUrl });
-      } catch {
-        // Ignore storage quota errors
-      }
-    };
+    // A query is private to the tab where it was observed. It never crosses
+    // into a different account's tab or the extension's persistent storage.
+    let pageQuery: string | null = null;
 
     const triggerDynamicExecuteQueryReplay = async (): Promise<boolean> => {
       if (disposed || !geminiEnabled || host !== GEMINI_HOST) {
         return false;
       }
-      const queryUrl = await loadCachedExecuteQueryUrl();
+      const queryUrl = pageQuery;
       if (!queryUrl) {
         return false;
       }
@@ -507,7 +490,7 @@ export default defineContentScript({
         const queryUrl = event.data['queryUrl'];
         const rawText = event.data['rawText'];
         if (isValidExecuteQueryRelativeUrl(queryUrl)) {
-          void persistExecuteQueryUrl(queryUrl);
+          pageQuery = queryUrl;
         }
         if (typeof rawText === 'string' && rawText.length > 0) {
           const parsed = parseGeminiExecuteQueryResponse(rawText, {
@@ -621,6 +604,9 @@ export default defineContentScript({
     };
 
     const dispose = (): void => {
+      pageQuery = null;
+      wizEmail = undefined;
+      cachedAccountHash = undefined;
       if (disposed) return;
       disposed = true;
       stopCollection();
@@ -649,8 +635,9 @@ export default defineContentScript({
     if (typeof chrome !== 'undefined' && chrome.runtime?.onMessage?.addListener) {
       chrome.runtime.onMessage.addListener(handleRuntimeMessage);
     }
+    const stopReading = watchRevocation(dispose);
     if (ctx && typeof ctx.onInvalidated === 'function') {
-      ctx.onInvalidated(dispose);
+      ctx.onInvalidated(stopReading);
     }
 
     // Request buffered WIZ email / early executeQuery / DrWK4 payloads from MAIN-world hook

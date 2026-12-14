@@ -345,7 +345,7 @@ export const ZH_CN_MESSAGES = {
   'options.geminiMasterTitle': '启用 Gemini 额度统计（总开关）',
   'options.geminiMasterDesc': '关闭后暂停 Gemini 同步、显示与导出。已有缓存需单独清除。',
   'options.cacheTitle': '本地缓存数据',
-  'options.cacheDesc': '用量和账号信息保存在本机。同步会使用当前登录状态向相关服务发出请求。',
+  'options.cacheDesc': '账号和用量仅保留在本次浏览器会话中。同步会使用当前登录状态请求更新。',
   'options.chatgptStatus': 'ChatGPT 状态',
   'options.lastUpdated': '最近更新时间',
   'options.savedCount': '已保存项数',

@@ -6,6 +6,7 @@
  * Treat each event as untrusted, even when the origin matches. An event can update
  * one data source without invalidating the other sources in the same window.
  */
+import { watchRevocation } from '../src/shared/pageLifetime';
 import { defineContentScript } from 'wxt/utils/define-content-script';
 import { isTelemetryEndpointId } from '../src/adapter/apiEndpoints';
 import { parseLimitsProgressPayload } from '../src/adapter/initLimitsParser';
@@ -71,6 +72,7 @@ function computeTelemetryFingerprint(patch: TelemetryPatch): string {
 }
 
 export default defineContentScript({
+  registration: 'runtime',
   matches: ['https://chatgpt.com/*'],
   runAt: 'document_idle',
   world: 'ISOLATED',
@@ -583,8 +585,9 @@ export default defineContentScript({
       chrome.runtime.onMessage.addListener(handleRuntimeMessage);
     }
 
+    const stopReading = watchRevocation(dispose);
     if (ctx && typeof ctx.onInvalidated === 'function') {
-      ctx.onInvalidated(dispose);
+      ctx.onInvalidated(stopReading);
     }
 
     // Request replay of ALL early buffered endpoints captured before document_idle

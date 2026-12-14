@@ -12,6 +12,7 @@ python scripts/verify_docs.py
 npm run preview
 npm run zip:all
 python scripts/verify_release.py
+node scripts/check_worker.mjs
 ```
 
 `npm run check` 先做类型检查，再运行全部测试。若需只运行一个文件，可用 `npm test -- tests/privacy.test.ts`。持续编辑时使用 `npm run test:watch`。
@@ -26,6 +27,8 @@ python scripts/verify_release.py
 | 文档示例 | [docs](../../tests/docs.test.ts) | 读取中英文数据格式指南里的 JSON，用扩展代码验证周额度消息和零余额报告。 |
 
 [文档检查脚本](../../scripts/verify_docs.py)会逐一检查两种语言的主题、相对链接、示例命令和图片。自动检查可以发现图片中的文字元数据，图里实际显示的内容仍需人工检查。
+
+[后台脚本测试](../../scripts/check_worker.mjs)在 Node 中执行打包后的 Chrome 后台脚本。它模拟浏览器接口，验证首次拒绝、同意、写入会话和撤回授权。测试使用文档里的虚构读数，禁止联网。
 
 ## 手动检查离线示例
 
@@ -44,6 +47,12 @@ python scripts/verify_release.py
 ## 发布前的浏览器检查
 
 下面是人工检查清单。自动测试通过后仍需在目标浏览器单独验证交互。只在获准的环境中检查在线数据。
+
+[授权逻辑测试](../../tests/consent.test.ts)和[界面测试](../../tests/consentGate.test.tsx)模拟浏览器权限。实际发布前还需执行以下检查。
+
+- [ ] 使用独立的空白浏览器配置。首次安装后选择「暂不启用」和拒绝授权，确认没有网站脚本、用量请求或账号记录。
+- [ ] 同意并授予权限，再刷新页面。确认只有三个指定站点被授权。浏览器重启后读数应消失，外观偏好仍保留。
+- [ ] 在设置中停止读取，并从浏览器撤销权限。确认后台停止请求、注销脚本、清空会话。刷新相关网页后再次检查。
 
 - [ ] Chrome 和 Edge 分别加载对应目录。确认弹窗、侧边栏、设置页能打开。
 - [ ] 使用键盘切换焦点，切换外观和语言，再次打开弹窗确认设置保留。

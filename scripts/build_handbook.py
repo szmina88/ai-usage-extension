@@ -50,7 +50,7 @@ def target(page, url, lang):
         return name
     # Code links use the release tag so the reader always sees the matching source.
     kind = "tree" if (ROOT / name).is_dir() else "blob"
-    return f"{REPO}/{kind}/{VERSION}/{quote(name)}"
+    return f"{REPO}/{kind}/chrome-store-candidate/{quote(name)}"
 
 
 def chapter(page, key, title, lang, number):

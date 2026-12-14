@@ -337,7 +337,7 @@ export const ZH_TW_MESSAGES: Record<MessageKey, string> = {
   'options.geminiMasterTitle': '啟用 Gemini 額度統計（總開關）',
   'options.geminiMasterDesc': '關閉後暫停 Gemini 同步、顯示與匯出。現有快取需另行清除。',
   'options.cacheTitle': '本機快取資料',
-  'options.cacheDesc': '用量和帳號資訊保存在本機。同步會透過目前登入狀態向相關服務發送請求。',
+  'options.cacheDesc': '帳戶資料和用量只保留在這次瀏覽器工作階段。同步會使用目前的登入狀態要求更新。',
   'options.chatgptStatus': 'ChatGPT 狀態',
   'options.lastUpdated': '最近更新時間',
   'options.savedCount': '已儲存項數',

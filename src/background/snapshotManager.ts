@@ -286,14 +286,14 @@ export function isAuthorizedExtensionSender(
 }
 
 /**
- * Creates the default `chrome.storage.local`-backed storage adapter for the Service Worker.
+ * Creates the default `chrome.storage.session`-backed storage adapter for the Service Worker.
  */
 export function createChromeSnapshotStorageAdapter(): SnapshotStorageAdapter {
   return {
     getSnapshot: () => getStoredSnapshot(),
     setSnapshot: async (snapshot) => {
       if (snapshot === null) {
-        await chrome.storage.local.remove(STORAGE_KEYS.SNAPSHOT);
+        await chrome.storage.session.remove(STORAGE_KEYS.SNAPSHOT);
         return;
       }
       await setStoredSnapshot(snapshot);

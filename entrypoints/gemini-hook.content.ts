@@ -6,6 +6,7 @@
  * account data. Keep the short replay buffer in this page and never log it.
  * The isolated reader decides which fields can enter the extension's snapshots.
  */
+import { pageLifetime } from '../src/shared/pageLifetime';
 import { defineContentScript } from 'wxt/utils/define-content-script';
 
 const GEMINI_PROFILE_EVENT = 'gemini-usage-ext-profile';
@@ -94,6 +95,7 @@ function isValidReplayQueryUrl(raw: unknown): raw is string {
 }
 
 export default defineContentScript({
+  registration: 'runtime',
   matches: ['https://gemini.google.com/*', 'https://one.google.com/*'],
   runAt: 'document_start',
   world: 'MAIN',
@@ -112,7 +114,14 @@ export default defineContentScript({
     let lastDrwk4Payload: { rawText: string; capturedAt: string } | null = null;
     let replayInFlight = false;
 
+    const lifetime = pageLifetime(() => {
+      lastGraphqlPayload = null;
+      lastDrwk4Payload = null;
+    });
+    const { signal } = lifetime;
+
     const postToWindow = (payload: Record<string, unknown>): void => {
+      if (signal.aborted) return;
       try {
         window.postMessage(payload, window.location.origin);
       } catch {
@@ -121,6 +130,7 @@ export default defineContentScript({
     };
 
     const emitProfileEmail = (): void => {
+      if (signal.aborted) return;
       const email = readWizEmail();
       if (!email) return;
       postToWindow({
@@ -130,6 +140,7 @@ export default defineContentScript({
     };
 
     const emitGraphqlUsage = (queryUrl: string, rawText: string): void => {
+      if (signal.aborted) return;
       if (!rawText || rawText.length > 512_000) return;
       const capturedAt = new Date().toISOString();
       lastGraphqlPayload = { queryUrl, rawText, capturedAt };
@@ -142,6 +153,7 @@ export default defineContentScript({
     };
 
     const emitDrwk4Credits = (rawText: string): void => {
+      if (signal.aborted) return;
       if (!rawText || rawText.length > 512_000) return;
       const capturedAt = new Date().toISOString();
       lastDrwk4Payload = { rawText, capturedAt };
@@ -156,12 +168,12 @@ export default defineContentScript({
       typeof window.fetch === 'function' ? window.fetch.bind(window) : null;
 
     const replayExecuteQuery = async (queryUrl: string): Promise<void> => {
-      if (!isGeminiHost || !originalFetch || replayInFlight) return;
+      if (signal.aborted || !isGeminiHost || !originalFetch || replayInFlight) return;
       if (!isValidReplayQueryUrl(queryUrl)) return;
       replayInFlight = true;
       try {
         const res = await originalFetch(`${window.location.origin}${queryUrl}`, {
-          method: 'GET',
+          method: 'GET', signal,
           credentials: 'include',
         });
         if (res && res.ok) {
@@ -178,6 +190,7 @@ export default defineContentScript({
     };
 
     window.addEventListener('message', (event: MessageEvent) => {
+      if (signal.aborted) return;
       if (event.source !== window || event.origin !== window.location.origin) {
         return;
       }
@@ -213,6 +226,7 @@ export default defineContentScript({
         input: RequestInfo | URL,
         init?: RequestInit,
       ): Promise<Response> {
+        if (signal.aborted) return originalFetch(input, init);
         const rawUrl = extractUrlString(input);
         const parsed = safeSameOriginUrl(rawUrl);
         const isChatTurn = Boolean(parsed && isGeminiHost && isGeminiChatTurnUrl(parsed));
@@ -225,6 +239,7 @@ export default defineContentScript({
         if (isChatTurn || isUsageQuery || isDrwk4) {
           promise
             .then((res) => {
+              if (signal.aborted) return;
               if (!res || !res.ok) return;
               if (isChatTurn) {
                 postToWindow({ source: GEMINI_ACTIVITY_EVENT, kind: 'chat-turn' });
@@ -265,7 +280,7 @@ export default defineContentScript({
         username?: string | null,
         password?: string | null,
       ): void {
-        const parsed = safeSameOriginUrl(typeof url === 'string' ? url : url.href);
+        const parsed = signal.aborted ? null : safeSameOriginUrl(typeof url === 'string' ? url : url.href);
         if (parsed) {
           xhrUrlMap.set(this, parsed);
         }
@@ -279,7 +294,7 @@ export default defineContentScript({
         this: XMLHttpRequest,
         body?: Document | XMLHttpRequestBodyInit | null,
       ): void {
-        const parsed = xhrUrlMap.get(this);
+        const parsed = signal.aborted ? undefined : xhrUrlMap.get(this);
         if (parsed) {
           const isUsageQuery = isGeminiHost && isGeminiUsageExecuteQueryUrl(parsed);
           const isChatTurn = isGeminiHost && isGeminiChatTurnUrl(parsed);
@@ -289,6 +304,7 @@ export default defineContentScript({
             this.addEventListener(
               'load',
               () => {
+                if (signal.aborted) return;
                 if (this.status < 200 || this.status >= 300) return;
                 if (isChatTurn) {
                   postToWindow({ source: GEMINI_ACTIVITY_EVENT, kind: 'chat-turn' });
@@ -316,5 +332,6 @@ export default defineContentScript({
     }
     window.addEventListener('load', emitProfileEmail, { once: true });
     setTimeout(emitProfileEmail, 1_200);
+    lifetime.capture();
   },
 });

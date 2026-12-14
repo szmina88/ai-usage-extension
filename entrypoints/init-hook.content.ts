@@ -6,6 +6,7 @@
  * it out of messages, logs and storage. Only the selected usage and profile fields
  * should cross the page boundary. Communication with the page is visible to it.
  */
+import { pageLifetime } from '../src/shared/pageLifetime';
 import { defineContentScript } from 'wxt/utils/define-content-script';
 import { matchTelemetryEndpoint } from '../src/adapter/apiEndpoints';
 import { hashThreadIdToKey } from '../src/adapter/telemetryParsers';
@@ -791,6 +792,7 @@ function extractSafeAccountProfile(json: unknown): SafeAccountProfile | null {
 }
 
 export default defineContentScript({
+  registration: 'runtime',
   matches: ['https://chatgpt.com/*'],
   runAt: 'document_start',
   world: 'MAIN',
@@ -812,7 +814,18 @@ export default defineContentScript({
     let latestInitBuffer: BufferedLimitsPayload | null = null;
     let latestProfileBuffer: SafeAccountProfile | null = null;
 
+    const lifetime = pageLifetime(() => {
+      volatileAuthHeader = volatileAccountId = volatileDeviceId = null;
+      latestProfileBuffer = null;
+      latestInitBuffer = null;
+      bufferedApiMap.clear();
+      bufferedStatusMap.clear();
+      if (liveRefreshTimer !== null) clearTimeout(liveRefreshTimer);
+    });
+    const { signal } = lifetime;
+
     const emitSafeProfile = (profile: SafeAccountProfile): void => {
+      if (signal.aborted) return;
       const merged: SafeAccountProfile = {
         ...(latestProfileBuffer?.email ? { email: latestProfileBuffer.email } : {}),
         ...(latestProfileBuffer?.nickname ? { nickname: latestProfileBuffer.nickname } : {}),
@@ -837,6 +850,7 @@ export default defineContentScript({
     };
 
     const inspectProfileJson = (json: unknown): void => {
+      if (signal.aborted) return;
       try {
         const extracted = extractSafeAccountProfile(json);
         if (extracted) {
@@ -870,6 +884,7 @@ export default defineContentScript({
     };
 
     const emitApiPayload = (entry: BufferedApiEntry): void => {
+      if (signal.aborted) return;
       try {
         window.postMessage(
           {
@@ -887,6 +902,7 @@ export default defineContentScript({
     };
 
     const emitLegacyInitLimits = (limitsProgress: RawLimitItem[], capturedAt: string): void => {
+      if (signal.aborted) return;
       latestInitBuffer = { limitsProgress, capturedAt };
       try {
         window.postMessage(
@@ -903,6 +919,7 @@ export default defineContentScript({
     };
 
     const emitApiStatus = (endpoint: TelemetryEndpointId, status: number): void => {
+      if (signal.aborted) return;
       if (status !== 401 && status !== 403 && status !== 429) {
         return;
       }
@@ -931,6 +948,7 @@ export default defineContentScript({
       match: { endpoint: TelemetryEndpointId; window: QueryWindowMeta },
       json: unknown,
     ): void => {
+      if (signal.aborted) return;
       try {
         const projected = projectTelemetryPayload(match.endpoint, json);
         if (projected === null) {
@@ -969,12 +987,12 @@ export default defineContentScript({
       if (volatileAuthHeader) {
         return true;
       }
-      if (!originalFetch || isSignedOutPathname()) {
+      if (signal.aborted || !originalFetch || isSignedOutPathname()) {
         return false;
       }
       try {
         const res = await originalFetch(`${window.location.origin}/api/auth/session`, {
-          method: 'GET',
+          method: 'GET', signal,
           credentials: 'include',
           headers: { Accept: 'application/json' },
         });
@@ -982,6 +1000,7 @@ export default defineContentScript({
           return false;
         }
         const sessionJson: unknown = await res.json();
+        if (signal.aborted) return false;
         inspectProfileJson(sessionJson);
         if (isRecord(sessionJson) && typeof sessionJson['accessToken'] === 'string') {
           const token = sessionJson['accessToken'].trim();
@@ -1016,7 +1035,7 @@ export default defineContentScript({
       mode: 'full' | 'live',
       isManual: boolean,
     ): Promise<void> => {
-      if (!originalFetch || syncInFlight || isSignedOutPathname()) {
+      if (signal.aborted || !originalFetch || syncInFlight || isSignedOutPathname()) {
         return;
       }
 
@@ -1078,6 +1097,7 @@ export default defineContentScript({
         const runSequentialBatch = async (paths: readonly string[]): Promise<boolean> => {
           const headers = buildReadOnlyHeaders();
           for (const path of paths) {
+            if (signal.aborted) return false;
             const fullUrl = `${window.location.origin}${path}`;
             const match = matchTelemetryEndpoint(fullUrl, 'GET', window.location.origin);
             if (!match) {
@@ -1085,7 +1105,7 @@ export default defineContentScript({
             }
             try {
               const res = await originalFetch(fullUrl, {
-                method: 'GET',
+                method: 'GET', signal,
                 credentials: 'include',
                 headers,
               });
@@ -1134,7 +1154,7 @@ export default defineContentScript({
         ) {
           try {
             const meRes = await originalFetch(`${window.location.origin}/backend-api/me`, {
-              method: 'GET',
+              method: 'GET', signal,
               credentials: 'include',
               headers: buildReadOnlyHeaders(),
             });
@@ -1156,7 +1176,7 @@ export default defineContentScript({
     };
 
     const triggerInitialAutoSync = (delayMs: number): void => {
-      if (didAutoSync || initialSyncScheduled || isSignedOutPathname()) {
+      if (signal.aborted || didAutoSync || initialSyncScheduled || isSignedOutPathname()) {
         return;
       }
       initialSyncScheduled = true;
@@ -1171,7 +1191,7 @@ export default defineContentScript({
 
     const scheduleLiveRefresh = (): void => {
       try {
-        if (!didAutoSync || syncInFlight || isSignedOutPathname()) {
+        if (signal.aborted || !didAutoSync || syncInFlight || isSignedOutPathname()) {
           return;
         }
         if (typeof document !== 'undefined' && document.visibilityState !== 'visible') {
@@ -1210,6 +1230,7 @@ export default defineContentScript({
 
     // Listen for ISOLATED handshake & manual refresh requests
     window.addEventListener('message', (event: MessageEvent) => {
+      if (signal.aborted) return;
       if (event.source !== window || event.origin !== window.location.origin) {
         return;
       }
@@ -1282,6 +1303,7 @@ export default defineContentScript({
         input: RequestInfo | URL,
         init?: RequestInit,
       ): Promise<Response> {
+        if (signal.aborted) return originalFetch(input, init);
         const info = extractFetchUrlAndMethod(input, init);
         const sameOriginPath = info ? isSameOriginBackendApiPath(info.rawUrl) : null;
         const isBackendApi = sameOriginPath !== null && sameOriginPath.startsWith('/backend-api/');
@@ -1321,6 +1343,7 @@ export default defineContentScript({
         if (isProfileCall) {
           responsePromise
             .then((response) => {
+              if (signal.aborted) return;
               if (!response || !response.ok) return;
               return response
                 .clone()
@@ -1334,6 +1357,7 @@ export default defineContentScript({
         if (match) {
           responsePromise
             .then((response) => {
+              if (signal.aborted) return;
               if (!response) {
                 return;
               }
@@ -1363,6 +1387,7 @@ export default defineContentScript({
           // Never clone/read chat conversation text — only trigger throttled usage refresh once settled
           responsePromise
             .then((response) => {
+              if (signal.aborted) return;
               if (response && response.ok) {
                 scheduleLiveRefresh();
               }
@@ -1388,7 +1413,7 @@ export default defineContentScript({
         password?: string | null,
       ): void {
         try {
-          xhrMetaMap.set(this, {
+          if (!signal.aborted) xhrMetaMap.set(this, {
             method: typeof method === 'string' ? method.toUpperCase() : 'GET',
             url: typeof url === 'string' ? url : url.href,
           });
@@ -1406,7 +1431,7 @@ export default defineContentScript({
         body?: Document | XMLHttpRequestBodyInit | null,
       ): void {
         try {
-          const meta = xhrMetaMap.get(this);
+          const meta = signal.aborted ? undefined : xhrMetaMap.get(this);
           const match = meta
             ? matchTelemetryEndpoint(meta.url, meta.method, window.location.origin)
             : null;
@@ -1414,6 +1439,7 @@ export default defineContentScript({
             this.addEventListener(
               'load',
               () => {
+                if (signal.aborted) return;
                 try {
                   if (this.status === 401 || this.status === 403 || this.status === 429) {
                     emitApiStatus(match.endpoint, this.status);
@@ -1445,5 +1471,6 @@ export default defineContentScript({
         origSend.call(this, body);
       };
     }
+    lifetime.capture();
   },
 });

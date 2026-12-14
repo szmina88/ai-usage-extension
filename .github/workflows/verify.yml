@@ -1,9 +1,9 @@
 name: Verify extension
 on:
   push:
-    branches: [main]
+    branches: [main, chrome-store-candidate]
   pull_request:
-    branches: [main]
+    branches: [main, chrome-store-candidate]
 permissions:
   contents: read
 
@@ -36,3 +36,5 @@ jobs:
         run: npm run zip:all
       - name: Check archive contents and permissions
         run: python3 scripts/verify_release.py
+      - name: Exercise the built service worker offline
+        run: node scripts/check_worker.mjs

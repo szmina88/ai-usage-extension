@@ -44,25 +44,21 @@ def verify(browser):
         manifest = json.loads(bundle.read("manifest.json"))
         check(manifest["version"] == PACKAGE["version"], "Version mismatch")
         check(manifest["manifest_version"] == 3, "Expected Manifest V3")
-        check(set(manifest["permissions"]) == {"storage", "sidePanel"}, "Review permissions")
-        check(set(manifest["host_permissions"]) == GOOGLE, "Review host permissions")
+        check(set(manifest["permissions"]) == {"storage", "sidePanel", "scripting"}, "Review permissions")
+        check(not manifest.get("host_permissions"), "Sites must require explicit user approval")
+        check(not manifest.get("content_scripts"), "Never inject scripts before consent")
+        check(set(manifest["optional_host_permissions"]) == GOOGLE | CHAT, "Review optional sites")
+        check(manifest["minimum_chrome_version"] == "116", "Review minimum Chrome version")
         check(not any(manifest.get(k) for k in (
-            "optional_permissions", "optional_host_permissions", "externally_connectable",
+            "optional_permissions", "externally_connectable",
             "update_url", "key", "web_accessible_resources"
         )), "Review additional manifest capabilities")
-        expected = {
-            "init-hook": (CHAT, "MAIN", "document_start"),
-            "usage": (CHAT, "ISOLATED", "document_idle"),
-            "gemini-hook": (GOOGLE, "MAIN", "document_start"),
-            "gemini": (GOOGLE, "ISOLATED", "document_idle"),
-        }
-        check(len(manifest["content_scripts"]) == len(expected), "Unexpected script count")
-        for item in manifest["content_scripts"]:
-            (script,) = item["js"]
-            hosts, world, phase = expected.pop(Path(script).stem)
-            check(script in installed and set(item["matches"]) == hosts
-                  and item["world"] == world and item["run_at"] == phase
-                  and not item.get("all_frames"), f"Check registration for {script}")
+        scripts = {"init-hook", "usage", "gemini-hook", "gemini"}
+        check({name for name in names if name.startswith("content-scripts/")} ==
+              {f"content-scripts/{name}.js" for name in scripts}, "Runtime script set changed")
+        worker = bundle.read(manifest["background"]["service_worker"])
+        check(b"registerContentScripts" in worker and b"storage.session" in worker,
+              "Missing registration or session storage logic")
         pages = [manifest["action"]["default_popup"], manifest["side_panel"]["default_path"],
                  manifest["options_ui"]["page"], manifest["background"]["service_worker"]]
         for name in pages + list(manifest["icons"].values()):

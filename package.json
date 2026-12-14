@@ -1,6 +1,6 @@
 {
   "name": "ai-usage-extension",
-  "version": "2.0.0",
+  "version": "2.0.1",
   "description": "An independent Chrome and Edge dashboard for ChatGPT and Gemini usage and Google One AI credits.",
   "author": "szmina",
   "license": "Apache-2.0",

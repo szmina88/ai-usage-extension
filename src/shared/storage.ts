@@ -76,30 +76,31 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-function getLocalArea(): chrome.storage.StorageArea {
-  return chrome.storage.local;
+function getSessionArea(): chrome.storage.StorageArea {
+  // Keep Chrome's default trusted-context access level. Never fall back to disk.
+  return chrome.storage.session;
 }
 
 /**
- * Reads and validates the stored `UsageSnapshotV1` from `chrome.storage.local`.
+ * Reads and validates the stored `UsageSnapshotV1` from `chrome.storage.session`.
  */
 export async function getStoredSnapshot(): Promise<UsageSnapshotV1 | null> {
-  const result = await getLocalArea().get(STORAGE_KEYS.SNAPSHOT);
+  const result = await getSessionArea().get(STORAGE_KEYS.SNAPSHOT);
   return validateSnapshot(result[STORAGE_KEYS.SNAPSHOT]);
 }
 
 /**
- * Persists a `UsageSnapshotV1` into `chrome.storage.local`.
+ * Persists a `UsageSnapshotV1` into `chrome.storage.session`.
  */
 export async function setStoredSnapshot(snapshot: UsageSnapshotV1): Promise<void> {
-  await getLocalArea().set({ [STORAGE_KEYS.SNAPSHOT]: snapshot });
+  await getSessionArea().set({ [STORAGE_KEYS.SNAPSHOT]: snapshot });
 }
 
 /**
- * Reads `UsageReadMetaV1` from `chrome.storage.local`, or `null` if absent or malformed.
+ * Reads `UsageReadMetaV1` from `chrome.storage.session`, or `null` if absent or malformed.
  */
 export async function getStoredReadMeta(): Promise<UsageReadMetaV1 | null> {
-  const result = await getLocalArea().get(STORAGE_KEYS.READ_META);
+  const result = await getSessionArea().get(STORAGE_KEYS.READ_META);
   const raw = result[STORAGE_KEYS.READ_META];
   if (!isRecord(raw)) {
     return null;
@@ -125,17 +126,17 @@ export async function getStoredReadMeta(): Promise<UsageReadMetaV1 | null> {
 }
 
 /**
- * Persists `UsageReadMetaV1` into `chrome.storage.local`.
+ * Persists `UsageReadMetaV1` into `chrome.storage.session`.
  */
 export async function setStoredReadMeta(meta: UsageReadMetaV1): Promise<void> {
-  await getLocalArea().set({ [STORAGE_KEYS.READ_META]: meta });
+  await getSessionArea().set({ [STORAGE_KEYS.READ_META]: meta });
 }
 
 /**
  * Reads `UsageSettingsV1` from `chrome.storage.local`, falling back to `DEFAULT_SETTINGS`.
  */
 export async function getStoredSettings(): Promise<UsageSettingsV1> {
-  const result = await getLocalArea().get(STORAGE_KEYS.SETTINGS);
+  const result = await chrome.storage.local.get(STORAGE_KEYS.SETTINGS);
   const raw = result[STORAGE_KEYS.SETTINGS];
   if (!isRecord(raw)) {
     return { ...DEFAULT_SETTINGS };
@@ -176,14 +177,14 @@ export async function getStoredSettings(): Promise<UsageSettingsV1> {
  * Persists `UsageSettingsV1` into `chrome.storage.local`.
  */
 export async function setStoredSettings(settings: UsageSettingsV1): Promise<void> {
-  await getLocalArea().set({ [STORAGE_KEYS.SETTINGS]: settings });
+  await chrome.storage.local.set({ [STORAGE_KEYS.SETTINGS]: settings });
 }
 
 /**
- * Reads `UsagePreviewStateV1` from `chrome.storage.local`, falling back to `DEFAULT_PREVIEW_STATE`.
+ * Reads `UsagePreviewStateV1` from `chrome.storage.session`, falling back to `DEFAULT_PREVIEW_STATE`.
  */
 export async function getStoredPreviewState(): Promise<UsagePreviewStateV1> {
-  const result = await getLocalArea().get(STORAGE_KEYS.PREVIEW);
+  const result = await getSessionArea().get(STORAGE_KEYS.PREVIEW);
   const raw = result[STORAGE_KEYS.PREVIEW];
   if (!isRecord(raw)) {
     return { ...DEFAULT_PREVIEW_STATE };
@@ -218,17 +219,17 @@ export async function getStoredPreviewState(): Promise<UsagePreviewStateV1> {
 }
 
 /**
- * Persists `UsagePreviewStateV1` into `chrome.storage.local`.
+ * Persists `UsagePreviewStateV1` into `chrome.storage.session`.
  */
 export async function setStoredPreviewState(preview: UsagePreviewStateV1): Promise<void> {
-  await getLocalArea().set({ [STORAGE_KEYS.PREVIEW]: preview });
+  await getSessionArea().set({ [STORAGE_KEYS.PREVIEW]: preview });
 }
 
 /**
  * Reads persisted per-channel metric snapshots across all supported channels.
  */
 export async function getStoredChannelSnapshots(): Promise<UsageChannelSnapshotsV1> {
-  const result = await getLocalArea().get(STORAGE_KEYS.CHANNELS);
+  const result = await getSessionArea().get(STORAGE_KEYS.CHANNELS);
   const raw = result[STORAGE_KEYS.CHANNELS];
   if (!isRecord(raw)) {
     return {};
@@ -260,23 +261,23 @@ export async function getStoredChannelSnapshots(): Promise<UsageChannelSnapshots
 }
 
 /**
- * Persists per-channel metric snapshots into `chrome.storage.local`.
+ * Persists per-channel metric snapshots into `chrome.storage.session`.
  */
 export async function setStoredChannelSnapshots(
   channels: UsageChannelSnapshotsV1 | null,
 ): Promise<void> {
   if (channels === null || Object.keys(channels).length === 0) {
-    await getLocalArea().remove(STORAGE_KEYS.CHANNELS);
+    await getSessionArea().remove(STORAGE_KEYS.CHANNELS);
     return;
   }
-  await getLocalArea().set({ [STORAGE_KEYS.CHANNELS]: channels });
+  await getSessionArea().set({ [STORAGE_KEYS.CHANNELS]: channels });
 }
 
 /**
- * Reads the stored `UsageTelemetryV1` container from `chrome.storage.local`.
+ * Reads the stored `UsageTelemetryV1` container from `chrome.storage.session`.
  */
 export async function getStoredTelemetry(): Promise<UsageTelemetryV1 | null> {
-  const result = await getLocalArea().get(STORAGE_KEYS.TELEMETRY);
+  const result = await getSessionArea().get(STORAGE_KEYS.TELEMETRY);
   const raw = result[STORAGE_KEYS.TELEMETRY];
   if (!isRecord(raw) || raw.schemaVersion !== 1 || typeof raw.updatedAt !== 'string') {
     return null;
@@ -303,14 +304,14 @@ export async function getStoredTelemetry(): Promise<UsageTelemetryV1 | null> {
 }
 
 /**
- * Persists or clears `UsageTelemetryV1` in `chrome.storage.local`.
+ * Persists or clears `UsageTelemetryV1` in `chrome.storage.session`.
  */
 export async function setStoredTelemetry(telemetry: UsageTelemetryV1 | null): Promise<void> {
   if (telemetry === null) {
-    await getLocalArea().remove(STORAGE_KEYS.TELEMETRY);
+    await getSessionArea().remove(STORAGE_KEYS.TELEMETRY);
     return;
   }
-  await getLocalArea().set({ [STORAGE_KEYS.TELEMETRY]: telemetry });
+  await getSessionArea().set({ [STORAGE_KEYS.TELEMETRY]: telemetry });
 }
 
 function normalizeGeminiPeriod(raw: unknown): GeminiUsagePeriod | null {
@@ -444,10 +445,10 @@ function normalizeGoogleOneAiCreditsData(raw: unknown): GoogleOneAiCreditsData |
 }
 
 /**
- * Reads the stored `GeminiSnapshotV1` from `chrome.storage.local`.
+ * Reads the stored `GeminiSnapshotV1` from `chrome.storage.session`.
  */
 export async function getStoredGeminiSnapshot(): Promise<GeminiSnapshotV1 | null> {
-  const result = await getLocalArea().get(STORAGE_KEYS.GEMINI);
+  const result = await getSessionArea().get(STORAGE_KEYS.GEMINI);
   const raw = result[STORAGE_KEYS.GEMINI];
   if (!isRecord(raw) || raw.schemaVersion !== 1 || typeof raw.observedAt !== 'string') {
     return null;
@@ -500,28 +501,28 @@ export async function getStoredGeminiSnapshot(): Promise<GeminiSnapshotV1 | null
 }
 
 /**
- * Persists or clears `GeminiSnapshotV1` in `chrome.storage.local`.
+ * Persists or clears `GeminiSnapshotV1` in `chrome.storage.session`.
  */
 export async function setStoredGeminiSnapshot(snapshot: GeminiSnapshotV1 | null): Promise<void> {
   if (snapshot === null) {
-    await getLocalArea().remove(STORAGE_KEYS.GEMINI);
+    await getSessionArea().remove(STORAGE_KEYS.GEMINI);
     return;
   }
-  await getLocalArea().set({ [STORAGE_KEYS.GEMINI]: snapshot });
+  await getSessionArea().set({ [STORAGE_KEYS.GEMINI]: snapshot });
 }
 
 /**
  * Clears cached Gemini snapshot data without affecting ChatGPT data or settings.
  */
 export async function clearLocalGeminiData(): Promise<void> {
-  await getLocalArea().remove([STORAGE_KEYS.GEMINI, STORAGE_KEYS.GEMINI_QUERY_URL]);
+  await getSessionArea().remove([STORAGE_KEYS.GEMINI, STORAGE_KEYS.GEMINI_QUERY_URL]);
 }
 
 /**
  * Reads the persisted active platform (`'chatgpt'` | `'gemini'`), defaulting to `'chatgpt'`.
  */
 export async function getStoredActivePlatform(): Promise<ActivePlatform> {
-  const result = await getLocalArea().get(STORAGE_KEYS.ACTIVE_PLATFORM);
+  const result = await chrome.storage.local.get(STORAGE_KEYS.ACTIVE_PLATFORM);
   const raw = result[STORAGE_KEYS.ACTIVE_PLATFORM];
   return raw === 'gemini' ? 'gemini' : 'chatgpt';
 }
@@ -530,7 +531,7 @@ export async function getStoredActivePlatform(): Promise<ActivePlatform> {
  * Persists the active platform (`'chatgpt'` | `'gemini'`) so Popup and SidePanel stay synced.
  */
 export async function setStoredActivePlatform(platform: ActivePlatform): Promise<void> {
-  await getLocalArea().set({
+  await chrome.storage.local.set({
     [STORAGE_KEYS.ACTIVE_PLATFORM]: platform === 'gemini' ? 'gemini' : 'chatgpt',
   });
 }
@@ -540,7 +541,7 @@ export async function setStoredActivePlatform(platform: ActivePlatform): Promise
  * to `'waiting-for-usage'` while preserving user settings.
  */
 export async function clearLocalQuotaData(): Promise<void> {
-  const storage = getLocalArea();
+  const storage = getSessionArea();
   await storage.remove([
     STORAGE_KEYS.SNAPSHOT,
     STORAGE_KEYS.CHANNELS,
@@ -557,7 +558,7 @@ export async function clearLocalQuotaData(): Promise<void> {
 }
 
 /**
- * Subscribes to `chrome.storage.onChanged` events for the `'local'` area and returns an unsubscribe function.
+ * Subscribes to `chrome.storage.onChanged` events for preferences and session readings and returns an unsubscribe function.
  */
 export function subscribeStorageChanges(
   listener: (changes: StorageChangesMap) => void,
@@ -570,10 +571,13 @@ export function subscribeStorageChanges(
     changes: Record<string, chrome.storage.StorageChange>,
     areaName: string,
   ): void => {
-    if (areaName !== 'local') {
-      return;
-    }
-    listener(changes as StorageChangesMap);
+    if (areaName !== 'local' && areaName !== 'session') return;
+    const visible = Object.fromEntries(Object.entries(changes).filter(([key]) => {
+      // Ignore obsolete disk-backed readings even while migration removes them.
+      const preference = key === STORAGE_KEYS.SETTINGS || key === STORAGE_KEYS.ACTIVE_PLATFORM;
+      return (areaName === 'local') === preference;
+    }));
+    if (Object.keys(visible).length) listener(visible as StorageChangesMap);
   };
 
   chrome.storage.onChanged.addListener(handleChange);

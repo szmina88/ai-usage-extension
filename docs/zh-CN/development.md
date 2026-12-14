@@ -9,7 +9,7 @@
 推荐 Node.js 24.15.0 和 npm 11。支持的 Node.js 范围写在 [package.json](../../package.json) 中。检查 ZIP 需要 Python 3.10 或更高版本，仅使用标准库。
 
 ```sh
-git clone https://github.com/szmina88/ai-usage-extension.git
+git clone --single-branch --branch chrome-store-candidate https://github.com/szmina88/ai-usage-extension.git
 cd ai-usage-extension
 npm ci
 npm run check

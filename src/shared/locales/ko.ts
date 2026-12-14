@@ -337,7 +337,7 @@ export const KO_MESSAGES: Record<MessageKey, string> = {
   'options.geminiMasterTitle': 'Gemini 통계 사용 (마스터 스위치)',
   'options.geminiMasterDesc': '끄면 Gemini 동기화, 표시, 내보내기가 중지됩니다. 기존 캐시는 별도로 지워야 합니다.',
   'options.cacheTitle': '로컬 캐시 데이터',
-  'options.cacheDesc': '계정 및 사용량 정보는 이 브라우저에 저장됩니다. 동기화 시 로그인한 세션으로 서비스에 요청을 보냅니다.',
+  'options.cacheDesc': '계정 정보와 사용량은 현재 브라우저 세션에서만 보관됩니다. 동기화에는 현재 로그인 상태를 사용합니다.',
   'options.chatgptStatus': 'ChatGPT 상태',
   'options.lastUpdated': '최근 업데이트',
   'options.savedCount': '저장된 항목 수',
