@@ -1,0 +1,8 @@
+{
+  "extName": {
+    "message": "AI Usage Stats"
+  },
+  "extDescription": {
+    "message": "View ChatGPT and Gemini usage, tokens, storage and Google One AI credits in a side panel. Export your local data as JSON."
+  }
+}
