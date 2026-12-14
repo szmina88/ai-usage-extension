@@ -1,0 +1,57 @@
+{
+  "name": "ai-usage-extension",
+  "version": "2.0.0",
+  "description": "An independent Chrome and Edge dashboard for ChatGPT and Gemini usage and Google One AI credits.",
+  "author": "szmina",
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/szmina88/ai-usage-extension.git"
+  },
+  "homepage": "https://github.com/szmina88/ai-usage-extension#readme",
+  "bugs": {
+    "url": "https://github.com/szmina88/ai-usage-extension/issues"
+  },
+  "engines": {
+    "node": "^22.22.2 || ^24.15.0 || >=26.0.0"
+  },
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "wxt -b chrome",
+    "dev:google": "wxt -b chrome",
+    "dev:edge": "wxt -b edge",
+    "build": "wxt build -b chrome",
+    "build:google": "wxt build -b chrome",
+    "build:chrome": "wxt build -b chrome",
+    "build:edge": "wxt build -b edge",
+    "build:all": "wxt build -b chrome && wxt build -b edge",
+    "zip:google": "wxt zip -b chrome",
+    "zip:chrome": "wxt zip -b chrome",
+    "zip:edge": "wxt zip -b edge",
+    "zip:all": "wxt zip -b chrome && wxt zip -b edge",
+    "typecheck": "wxt prepare && tsc --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "postinstall": "wxt prepare",
+    "dev:chrome": "wxt -b chrome",
+    "check": "npm run typecheck && npm test",
+    "preview": "node scripts/preview.mjs"
+  },
+  "dependencies": {
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@types/chrome": "^0.3.10",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "@vitest/coverage-v8": "^5.1.2",
+    "@wxt-dev/module-react": "^1.2.2",
+    "jsdom": "^31.0.1",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2",
+    "wxt": "^0.21.5",
+    "vite": "8.4.1"
+  }
+}

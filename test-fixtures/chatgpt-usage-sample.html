@@ -1,0 +1,671 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>ChatGPT Settings → Usage · 本地 DOM 测试样例</title>
+    <style>
+      :root {
+        --bg: #f5f5f7;
+        --surface: #ffffff;
+        --surface-muted: #f9fafb;
+        --border: #e5e7eb;
+        --text: #111827;
+        --text-muted: #6b7280;
+        --accent: #10a37f;
+        --accent-soft: #ecfdf5;
+        --primary: #4f46e5;
+        --danger: #dc2626;
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      body {
+        margin: 0;
+        font-family:
+          -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC",
+          "Microsoft YaHei", sans-serif;
+        background: var(--bg);
+        color: var(--text);
+        line-height: 1.5;
+      }
+
+      .fixture-toolbar {
+        position: sticky;
+        top: 0;
+        z-index: 20;
+        background: #111827;
+        color: #f9fafb;
+        padding: 14px 20px;
+        border-bottom: 1px solid #374151;
+      }
+
+      .fixture-toolbar-top {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        margin-bottom: 10px;
+      }
+
+      .fixture-title {
+        margin: 0;
+        font-size: 15px;
+        font-weight: 600;
+      }
+
+      .fixture-badge {
+        font-size: 12px;
+        padding: 3px 10px;
+        border-radius: 999px;
+        background: #1f2937;
+        border: 1px solid #4b5563;
+        color: #e5e7eb;
+      }
+
+      .scenario-buttons {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+      }
+
+      .scenario-btn {
+        appearance: none;
+        border: 1px solid #4b5563;
+        background: #1f2937;
+        color: #f9fafb;
+        padding: 6px 12px;
+        border-radius: 8px;
+        font-size: 12px;
+        cursor: pointer;
+        transition: background 0.15s ease, border-color 0.15s ease;
+      }
+
+      .scenario-btn:hover {
+        background: #374151;
+      }
+
+      .scenario-btn[aria-pressed="true"] {
+        background: var(--primary);
+        border-color: #818cf8;
+        font-weight: 600;
+      }
+
+      .app-shell {
+        display: grid;
+        grid-template-columns: 240px 1fr;
+        min-height: calc(100vh - 96px);
+      }
+
+      .sidebar {
+        background: #ffffff;
+        border-right: 1px solid var(--border);
+        padding: 16px;
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+      }
+
+      .sidebar-title {
+        font-size: 13px;
+        font-weight: 600;
+        color: var(--text-muted);
+        margin: 0 0 10px;
+      }
+
+      .history-list {
+        list-style: none;
+        padding: 0;
+        margin: 0;
+        display: grid;
+        gap: 6px;
+      }
+
+      .history-item {
+        padding: 8px 10px;
+        border-radius: 8px;
+        background: var(--surface-muted);
+        font-size: 13px;
+      }
+
+      .profile-btn {
+        width: 100%;
+        padding: 10px 12px;
+        border: 1px solid var(--border);
+        border-radius: 10px;
+        background: var(--surface-muted);
+        text-align: left;
+        font-size: 13px;
+        color: var(--text);
+        cursor: pointer;
+      }
+
+      .workspace-main {
+        padding: 28px;
+        display: flex;
+        align-items: flex-start;
+        justify-content: center;
+      }
+
+      .settings-dialog {
+        width: min(680px, 100%);
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: 16px;
+        box-shadow: 0 16px 40px rgba(15, 23, 42, 0.08);
+        overflow: hidden;
+      }
+
+      .settings-dialog[hidden] {
+        display: none;
+      }
+
+      .dialog-header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 16px 20px;
+        border-bottom: 1px solid var(--border);
+        background: var(--surface-muted);
+      }
+
+      .dialog-header-title {
+        font-size: 16px;
+        font-weight: 600;
+        margin: 0;
+      }
+
+      .dialog-account {
+        font-size: 12px;
+        color: var(--text-muted);
+      }
+
+      .dialog-body {
+        display: grid;
+        grid-template-columns: 160px 1fr;
+      }
+
+      .settings-tabs {
+        border-right: 1px solid var(--border);
+        padding: 12px;
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+      }
+
+      .settings-tab {
+        padding: 8px 10px;
+        border-radius: 8px;
+        font-size: 13px;
+        color: var(--text-muted);
+        border: none;
+        background: transparent;
+        text-align: left;
+      }
+
+      .settings-tab[aria-selected="true"] {
+        background: #eef2ff;
+        color: #3730a3;
+        font-weight: 600;
+      }
+
+      .usage-panel {
+        padding: 20px;
+      }
+
+      .usage-heading {
+        margin: 0 0 16px;
+        font-size: 18px;
+        font-weight: 600;
+      }
+
+      .token-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+        gap: 12px;
+        margin-bottom: 14px;
+      }
+
+      .metric-stack {
+        display: grid;
+        gap: 12px;
+      }
+
+      .usage-card {
+        border: 1px solid var(--border);
+        border-radius: 12px;
+        padding: 14px 16px;
+        background: var(--surface-muted);
+      }
+
+      .usage-card-top {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        margin-bottom: 6px;
+      }
+
+      .usage-card h3 {
+        margin: 0;
+        font-size: 14px;
+        font-weight: 600;
+      }
+
+      .usage-value {
+        font-size: 20px;
+        font-weight: 700;
+        margin: 4px 0 8px;
+      }
+
+      .progress-track {
+        width: 100%;
+        height: 8px;
+        border-radius: 999px;
+        background: #e5e7eb;
+        overflow: hidden;
+        margin-bottom: 8px;
+      }
+
+      .progress-fill {
+        height: 100%;
+        background: var(--accent);
+        border-radius: 999px;
+      }
+
+      .reset-row {
+        font-size: 12px;
+        color: var(--text-muted);
+      }
+
+      .skeleton {
+        height: 18px;
+        border-radius: 6px;
+        background: linear-gradient(90deg, #e5e7eb 25%, #f3f4f6 50%, #e5e7eb 75%);
+        background-size: 200% 100%;
+        animation: shimmer 1.2s infinite;
+      }
+
+      .skeleton-card {
+        height: 88px;
+        border-radius: 12px;
+        margin-bottom: 12px;
+      }
+
+      @keyframes shimmer {
+        0% {
+          background-position: 200% 0;
+        }
+        100% {
+          background-position: -200% 0;
+        }
+      }
+
+      .empty-workspace-card,
+      .signed-out-card {
+        width: min(460px, 100%);
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: 16px;
+        padding: 28px 24px;
+        text-align: center;
+        box-shadow: 0 10px 28px rgba(15, 23, 42, 0.06);
+      }
+
+      .signed-out-btn {
+        margin-top: 14px;
+        padding: 10px 20px;
+        border-radius: 999px;
+        border: none;
+        background: #111827;
+        color: #ffffff;
+        font-size: 14px;
+        font-weight: 600;
+        cursor: pointer;
+      }
+
+      [hidden] {
+        display: none !important;
+      }
+
+      @media (max-width: 768px) {
+        .app-shell {
+          grid-template-columns: 1fr;
+        }
+        .sidebar {
+          display: none;
+        }
+        .dialog-body {
+          grid-template-columns: 1fr;
+        }
+        .settings-tabs {
+          flex-direction: row;
+          border-right: none;
+          border-bottom: 1px solid var(--border);
+          overflow-x: auto;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <header class="fixture-toolbar" data-fixture-controls>
+      <div class="fixture-toolbar-top">
+        <p class="fixture-title">ChatGPT Settings → Usage · 本地 DOM 测试样例</p>
+        <span class="fixture-badge" id="active-scenario-badge">当前场景：中文完整用量</span>
+      </div>
+      <div class="scenario-buttons" role="group" aria-label="测试场景切换">
+        <button type="button" class="scenario-btn" data-scenario="zh-full" aria-pressed="true">
+          中文完整用量
+        </button>
+        <button type="button" class="scenario-btn" data-scenario="en-full" aria-pressed="false">
+          English Usage
+        </button>
+        <button type="button" class="scenario-btn" data-scenario="partial" aria-pressed="false">
+          仅部分指标
+        </button>
+        <button type="button" class="scenario-btn" data-scenario="loading" aria-pressed="false">
+          加载中占位
+        </button>
+        <button type="button" class="scenario-btn" data-scenario="closed" aria-pressed="false">
+          未打开用量页
+        </button>
+        <button type="button" class="scenario-btn" data-scenario="signed-out" aria-pressed="false">
+          已退出登录提示
+        </button>
+        <button type="button" class="scenario-btn" data-scenario="unrecognized" aria-pressed="false">
+          结构变动无法识别
+        </button>
+      </div>
+    </header>
+
+    <div class="app-shell">
+      <aside class="sidebar" id="auth-sidebar">
+        <div>
+          <p class="sidebar-title">ChatGPT 工作区</p>
+          <nav aria-label="历史对话">
+            <ul class="history-list">
+              <li class="history-item" data-testid="history-item">Chrome MV3 架构整理</li>
+              <li class="history-item" data-testid="history-item">配额采集边界测试</li>
+            </ul>
+          </nav>
+        </div>
+        <button
+          type="button"
+          class="profile-btn"
+          data-testid="profile-button"
+          data-account-handle="demo-user@example.com"
+        >
+          demo-user@example.com
+        </button>
+      </aside>
+
+      <main class="workspace-main" id="workspace-main">
+        <!-- 默认对话工作区（未打开设置弹窗时可见） -->
+        <div class="empty-workspace-card" id="workspace-idle-card" hidden>
+          <p style="margin: 0 0 8px; font-weight: 600;">ChatGPT 主界面（设置未打开）</p>
+          <p style="margin: 0; font-size: 13px; color: var(--text-muted);">
+            当前仅显示已登录工作区，Settings → 用量弹窗处于隐藏状态（预期状态：waiting-for-usage）。
+          </p>
+        </div>
+
+        <!-- 明确的退出登录界面 -->
+        <div class="signed-out-card" id="signed-out-screen" role="dialog" aria-modal="true" hidden>
+          <h2>请登录 ChatGPT</h2>
+          <p style="margin: 8px 0 0; font-size: 14px; color: var(--text-muted);">
+            会话已过期，请登录后查看您的账户与额度信息。
+          </p>
+          <button type="button" class="signed-out-btn" data-testid="login-button">登录</button>
+        </div>
+
+        <!-- ChatGPT 设置 → 用量弹窗 -->
+        <section
+          class="settings-dialog"
+          id="settings-usage-dialog"
+          role="dialog"
+          aria-modal="true"
+          aria-label="设置"
+        >
+          <header class="dialog-header">
+            <p class="dialog-header-title">设置</p>
+            <span class="dialog-account" data-account-handle="demo-user@example.com">
+              demo-user@example.com
+            </span>
+          </header>
+
+          <div class="dialog-body">
+            <div class="settings-tabs" role="tablist" aria-label="设置分类">
+              <button type="button" class="settings-tab" role="tab" aria-selected="false">
+                常规
+              </button>
+              <button type="button" class="settings-tab" role="tab" aria-selected="true">
+                用量
+              </button>
+              <button type="button" class="settings-tab" role="tab" aria-selected="false">
+                数据控制
+              </button>
+            </div>
+
+            <div class="usage-panel" role="tabpanel" id="usage-tabpanel" data-usage-container>
+              <!-- 场景 DOM 由下方脚本动态渲染 -->
+            </div>
+          </div>
+        </section>
+      </main>
+    </div>
+
+    <script>
+      (function () {
+        var SCENARIOS = {
+          'zh-full': {
+            badge: '当前场景：中文完整用量',
+            signedOut: false,
+            dialogHidden: false,
+            html: [
+              '<h2 class="usage-heading">用量</h2>',
+              '<div class="token-grid">',
+              '  <article class="usage-card" data-testid="usage-card-weekly-tokens">',
+              '    <div class="usage-card-top"><h3>本周已用 Token</h3></div>',
+              '    <div class="usage-value">1,250,000 Token</div>',
+              '  </article>',
+              '  <article class="usage-card" data-testid="usage-card-monthly-tokens">',
+              '    <div class="usage-card-top"><h3>本月已用 Token</h3></div>',
+              '    <div class="usage-value">6,800,000 Token</div>',
+              '  </article>',
+              '</div>',
+              '<div class="metric-stack">',
+              '  <article class="usage-card" data-testid="quota-card-weekly">',
+              '    <div class="usage-card-top"><h3>周额度</h3><span>每周限额</span></div>',
+              '    <div class="usage-value">剩余 72%</div>',
+              '    <div class="progress-track" role="progressbar" aria-valuenow="72" aria-valuemax="100">',
+              '      <div class="progress-fill" style="width: 72%"></div>',
+              '    </div>',
+              '    <div class="reset-row">重置时间：3 天后重置</div>',
+              '  </article>',
+              '  <article class="usage-card" data-testid="quota-card-deep-research">',
+              '    <div class="usage-card-top"><h3>深度研究</h3></div>',
+              '    <div class="usage-value">剩余 180 / 250 次</div>',
+              '    <div class="progress-track" role="progressbar" aria-valuenow="180" aria-valuemax="250">',
+              '      <div class="progress-fill" style="width: 72%"></div>',
+              '    </div>',
+              '    <div class="reset-row">重置时间：<time datetime="2027-01-03T01:56:00Z">2027年1月3日 09:56 北京时间</time></div>',
+              '  </article>',
+              '  <article class="usage-card" data-testid="quota-card-image-gen">',
+              '    <div class="usage-card-top"><h3>图像生成</h3></div>',
+              '    <div class="usage-value">剩余 640 / 1000 次</div>',
+              '    <div class="progress-track" role="progressbar" aria-valuenow="640" aria-valuemax="1000">',
+              '      <div class="progress-fill" style="width: 64%"></div>',
+              '    </div>',
+              '    <div class="reset-row">重置时间：2026年12月5日 09:56 UTC+8</div>',
+              '  </article>',
+              '</div>'
+            ].join('\n')
+          },
+          'en-full': {
+            badge: '当前场景：English Usage',
+            signedOut: false,
+            dialogHidden: false,
+            html: [
+              '<h2 class="usage-heading">Usage</h2>',
+              '<div class="token-grid">',
+              '  <article class="usage-card" data-testid="usage-card-weekly-tokens">',
+              '    <div class="usage-card-top"><h3>Weekly tokens used</h3></div>',
+              '    <div class="usage-value">100,000,000 tokens</div>',
+              '  </article>',
+              '  <article class="usage-card" data-testid="usage-card-monthly-tokens">',
+              '    <div class="usage-card-top"><h3>Monthly tokens used</h3></div>',
+              '    <div class="usage-value">900719925474099312345 tokens</div>',
+              '  </article>',
+              '</div>',
+              '<div class="metric-stack">',
+              '  <article class="usage-card" data-testid="quota-card-weekly">',
+              '    <div class="usage-card-top"><h3>Weekly limit</h3></div>',
+              '    <div class="usage-value">45% remaining</div>',
+              '    <div class="progress-track" role="progressbar" aria-valuenow="45" aria-valuemax="100">',
+              '      <div class="progress-fill" style="width: 45%"></div>',
+              '    </div>',
+              '    <div class="reset-row">Resets in 4 days</div>',
+              '  </article>',
+              '  <article class="usage-card" data-testid="quota-card-deep-research">',
+              '    <div class="usage-card-top"><h3>Deep research</h3></div>',
+              '    <div class="usage-value">100 of 250 remaining</div>',
+              '    <div class="progress-track" role="progressbar" aria-valuenow="100" aria-valuemax="250">',
+              '      <div class="progress-fill" style="width: 40%"></div>',
+              '    </div>',
+              '    <div class="reset-row">Resets at <time datetime="2027-01-03T01:56:00Z">Jan 3, 2027 01:56 UTC</time></div>',
+              '  </article>',
+              '  <article class="usage-card" data-testid="quota-card-image-gen">',
+              '    <div class="usage-card-top"><h3>Image generation</h3></div>',
+              '    <div class="usage-value">0 / 1000 remaining</div>',
+              '    <div class="progress-track" role="progressbar" aria-valuenow="0" aria-valuemax="1000">',
+              '      <div class="progress-fill" style="width: 0%"></div>',
+              '    </div>',
+              '    <div class="reset-row">Resets Dec 5, 2026 09:56 UTC+8</div>',
+              '  </article>',
+              '</div>'
+            ].join('\n')
+          },
+          partial: {
+            badge: '当前场景：仅部分指标（无总量、无 Token）',
+            signedOut: false,
+            dialogHidden: false,
+            html: [
+              '<h2 class="usage-heading">用量</h2>',
+              '<div class="metric-stack">',
+              '  <article class="usage-card">',
+              '    <div class="usage-card-top"><h3>周额度</h3></div>',
+              '    <div class="usage-value">剩余 72%</div>',
+              '    <div class="reset-row">重置时间：待配置</div>',
+              '  </article>',
+              '  <article class="usage-card">',
+              '    <div class="usage-card-top"><h3>深度研究</h3></div>',
+              '    <div class="usage-value">剩余 42 次</div>',
+              '    <div class="reset-row">重置时间：每周一重置</div>',
+              '  </article>',
+              '</div>'
+            ].join('\n')
+          },
+          loading: {
+            badge: '当前场景：加载中占位 (reading)',
+            signedOut: false,
+            dialogHidden: false,
+            html: [
+              '<h2 class="usage-heading">用量</h2>',
+              '<div aria-busy="true" data-testid="usage-loading-skeleton">',
+              '  <div class="skeleton skeleton-card"></div>',
+              '  <div class="skeleton skeleton-card"></div>',
+              '  <p style="font-size: 13px; color: #6b7280; margin: 0;">正在加载中...</p>',
+              '</div>'
+            ].join('\n')
+          },
+          closed: {
+            badge: '当前场景：未打开用量页 (waiting-for-usage)',
+            signedOut: false,
+            dialogHidden: true,
+            html: ''
+          },
+          'signed-out': {
+            badge: '当前场景：已退出登录提示 (signed-out)',
+            signedOut: true,
+            dialogHidden: true,
+            html: ''
+          },
+          unrecognized: {
+            badge: '当前场景：结构变动无法识别 (unrecognized)',
+            signedOut: false,
+            dialogHidden: false,
+            html: [
+              '<h2 class="usage-heading">用量</h2>',
+              '<div class="metric-stack">',
+              '  <article class="usage-card">',
+              '    <div class="usage-card-top"><h3>实验功能配额</h3></div>',
+              '    <div class="usage-value" style="font-size: 15px; font-weight: 500;">当前配额状态：动态调节中</div>',
+              '  </article>',
+              '</div>'
+            ].join('\n')
+          }
+        };
+
+        var badgeEl = document.getElementById('active-scenario-badge');
+        var authSidebar = document.getElementById('auth-sidebar');
+        var idleCard = document.getElementById('workspace-idle-card');
+        var signedOutScreen = document.getElementById('signed-out-screen');
+        var dialog = document.getElementById('settings-usage-dialog');
+        var panel = document.getElementById('usage-tabpanel');
+        var buttons = Array.prototype.slice.call(document.querySelectorAll('.scenario-btn'));
+
+        function applyScenario(name) {
+          var scenario = SCENARIOS[name] || SCENARIOS['zh-full'];
+          badgeEl.textContent = scenario.badge;
+
+          buttons.forEach(function (btn) {
+            btn.setAttribute('aria-pressed', btn.getAttribute('data-scenario') === name ? 'true' : 'false');
+          });
+
+          if (scenario.signedOut) {
+            authSidebar.setAttribute('hidden', '');
+            authSidebar.style.display = 'none';
+            idleCard.setAttribute('hidden', '');
+            idleCard.style.display = 'none';
+            dialog.setAttribute('hidden', '');
+            dialog.style.display = 'none';
+            signedOutScreen.removeAttribute('hidden');
+            signedOutScreen.style.display = 'block';
+            panel.innerHTML = '';
+            return;
+          }
+
+          authSidebar.removeAttribute('hidden');
+          authSidebar.style.display = '';
+          signedOutScreen.setAttribute('hidden', '');
+          signedOutScreen.style.display = 'none';
+
+          if (scenario.dialogHidden) {
+            dialog.setAttribute('hidden', '');
+            dialog.style.display = 'none';
+            idleCard.removeAttribute('hidden');
+            idleCard.style.display = 'block';
+            panel.innerHTML = '';
+            return;
+          }
+
+          idleCard.setAttribute('hidden', '');
+          idleCard.style.display = 'none';
+          dialog.removeAttribute('hidden');
+          dialog.style.display = '';
+          panel.innerHTML = scenario.html;
+        }
+
+        buttons.forEach(function (btn) {
+          btn.addEventListener('click', function () {
+            applyScenario(btn.getAttribute('data-scenario'));
+          });
+        });
+
+        applyScenario('zh-full');
+      })();
+    </script>
+  </body>
+</html>
