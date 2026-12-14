@@ -1,0 +1,8 @@
+{
+  "extName": {
+    "message": "AI 사용량 통계"
+  },
+  "extDescription": {
+    "message": "사이드 패널에서 ChatGPT 및 Gemini 사용량, 토큰, 저장 공간과 Google One AI 크레딧을 확인하고 JSON으로 내보낼 수 있습니다."
+  }
+}
