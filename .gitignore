@@ -1,0 +1,28 @@
+# Local dependencies and generated assets
+node_modules/
+.wxt/
+.output/
+dev_text/
+dist/
+coverage/
+*.tsbuildinfo
+*.log
+*.zip
+*.crx
+*.pem
+*.key
+*.pfx
+*.har
+*.sqlite*
+.env
+.env.*
+.npmrc
+web-ext.config.local.ts
+
+# Personal quota exports and working files
+chatgpt-usage-*.json
+gemini-usage-*.json
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
