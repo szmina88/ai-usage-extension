@@ -1,0 +1,8 @@
+{
+  "extName": {
+    "message": "AI 用量統計"
+  },
+  "extDescription": {
+    "message": "查看 ChatGPT、Gemini 用量、Token、儲存空間與 Google One AI 點數。支援側邊欄和本機 JSON 匯出。"
+  }
+}
