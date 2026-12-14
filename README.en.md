@@ -1,6 +1,6 @@
 # AI Usage Stats
 
-[简体中文](README.md) · [User guide](docs/en/guide.md) · [Privacy](docs/en/privacy.md) · [Development](docs/en/development.md) · [Changelog](CHANGELOG.md)
+[简体中文](README.md) · [User guide](docs/en/guide.md) · [Privacy policy](PRIVACY.md#english) · [Development](docs/en/development.md) · [Changelog](CHANGELOG.md)
 
 Check your remaining ChatGPT and Gemini allowances and reset times from the Chrome or Microsoft Edge toolbar. Open the side panel for available token counts, storage details and Google One AI credits.
 

@@ -1,6 +1,6 @@
 # AI 用量统计
 
-[English](README.en.md) · [安装与使用](docs/zh-CN/guide.md) · [隐私说明](docs/zh-CN/privacy.md) · [开发指南](docs/zh-CN/development.md) · [版本记录](CHANGELOG.md)
+[English](README.en.md) · [安装与使用](docs/zh-CN/guide.md) · [隐私政策](PRIVACY.md) · [开发指南](docs/zh-CN/development.md) · [版本记录](CHANGELOG.md)
 
 在 Chrome 或 Microsoft Edge 的工具栏里查看 ChatGPT 和 Gemini 还剩多少额度、何时重置。打开侧边栏可以查看可用的 Token 统计、存储空间和 Google One AI 点数。
 

@@ -1,6 +1,6 @@
 # Data and privacy
 
-[Project home](../../README.en.md) · [简体中文](../zh-CN/privacy.md)
+[Project home](../../README.en.md) · [Privacy policy](../../PRIVACY.md#english) · [简体中文](../zh-CN/privacy.md)
 
 Usage records stay in the current browser profile. On supported sites the extension can request updates using your existing sign-in. The project operates no server for collecting usage reports. Loading an account picture can also contact the service hosting that image.
 

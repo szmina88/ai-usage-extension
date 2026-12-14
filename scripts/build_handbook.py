@@ -21,7 +21,7 @@ REPO = PACKAGE["homepage"].split("#")[0]
 TOPICS = ["guide", "privacy", "architecture", "data", "development", "testing", "release"]
 SHARED = {"contribute": "CONTRIBUTING.md", "security": "SECURITY.md", "changes": "CHANGELOG.md"}
 LANGUAGES = {"zh-CN": "index.html", "en": "en.html"}
-FILES = ["LICENSE", "NOTICE", "THIRD_PARTY_NOTICES.txt", "public/icon/48.png"]
+FILES = ["PRIVACY.md", "LICENSE", "NOTICE", "THIRD_PARTY_NOTICES.txt", "public/icon/48.png"]
 NAMES = {
     "zh-CN": ["项目概览", "安装与使用", "数据和隐私", "系统架构", "消息与数据格式",
               "开发指南", "测试指南", "发布与回退", "贡献指南", "安全问题报告", "版本记录"],
