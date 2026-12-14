@@ -1,0 +1,74 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1134" height="535" viewBox="0 0 1134 535" role="img" aria-labelledby="t d">
+  <title id="t">从网站读数到本地报告</title>
+  <desc id="d">顺着箭头依次查看页面、内容脚本、后台、存储、界面和手动导出的关系。</desc>
+  <defs><marker id="a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M0 0L10 5L0 10Z" fill="#6a7898"/></marker></defs>
+  <rect width="1134" height="535" rx="20" fill="#f5f7fc"/>
+  <g font-family="Segoe UI,Microsoft YaHei,Noto Sans CJK SC,Arial,sans-serif" fill="#162440">
+  <text x="36" y="53" font-size="25" font-weight="700">从网站读数到本地报告</text>
+  <text x="1098" y="53" font-size="16" fill="#596580" text-anchor="end">Manifest V3  ·  Chrome / Edge</text>
+  <g fill="none" stroke="#6a7898" stroke-width="2.5" marker-end="url(#a)">
+    <path d="M359 172H400"/><path d="M733 172H774"/><path d="M941 269V313"/>
+    <path d="M775 409H734"/><path d="M401 409H360"/>
+  </g>
+  <g transform="translate(36,86)">
+    <rect width="314" height="173" rx="14" fill="#ffffff" stroke="#d4d9e7"/>
+    <rect x="20" y="19" width="36" height="29" rx="8" fill="#eeeaff"/>
+    <text x="38" y="39" text-anchor="middle" font-weight="700" font-size="15" fill="#5040b5">01</text>
+    <text x="68" y="40" font-size="21" font-weight="700">页面脚本</text>
+    <text x="21" y="77" fill="#5040b5" font-size="16" font-family="Consolas,monospace">MAIN</text>
+    <path d="M20 94H294" stroke="#e1e6f1"/>
+    <text x="21" y="121" font-size="17" fill="#445269">观察指定响应</text>
+    <text x="21" y="147" font-size="17" fill="#445269">按需请求用量更新</text>
+  </g>
+  <g transform="translate(410,86)">
+    <rect width="314" height="173" rx="14" fill="#ffffff" stroke="#d4d9e7"/>
+    <rect x="20" y="19" width="36" height="29" rx="8" fill="#eeeaff"/>
+    <text x="38" y="39" text-anchor="middle" font-weight="700" font-size="15" fill="#5040b5">02</text>
+    <text x="68" y="40" font-size="21" font-weight="700">内容脚本</text>
+    <text x="21" y="77" fill="#5040b5" font-size="16" font-family="Consolas,monospace">ISOLATED</text>
+    <path d="M20 94H294" stroke="#e1e6f1"/>
+    <text x="21" y="121" font-size="17" fill="#445269">读取网页，校验消息</text>
+    <text x="21" y="147" font-size="17" fill="#445269">提取额度和统计字段</text>
+  </g>
+  <g transform="translate(784,86)">
+    <rect width="314" height="173" rx="14" fill="#ffffff" stroke="#d4d9e7"/>
+    <rect x="20" y="19" width="36" height="29" rx="8" fill="#e4f7ee"/>
+    <text x="38" y="39" text-anchor="middle" font-weight="700" font-size="15" fill="#136759">03</text>
+    <text x="68" y="40" font-size="21" font-weight="700">扩展后台</text>
+    <text x="21" y="77" fill="#136759" font-size="16" font-family="Consolas,monospace">SnapshotManager</text>
+    <path d="M20 94H294" stroke="#e1e6f1"/>
+    <text x="21" y="121" font-size="17" fill="#445269">核对来源并依次处理更新</text>
+    <text x="21" y="147" font-size="17" fill="#445269">合并各来源的有效读数</text>
+  </g>
+  <g transform="translate(784,323)">
+    <rect width="314" height="173" rx="14" fill="#ffffff" stroke="#d4d9e7"/>
+    <rect x="20" y="19" width="36" height="29" rx="8" fill="#e4f7ee"/>
+    <text x="38" y="39" text-anchor="middle" font-weight="700" font-size="15" fill="#136759">04</text>
+    <text x="68" y="40" font-size="21" font-weight="700">本地存储</text>
+    <text x="21" y="77" fill="#136759" font-size="16" font-family="Consolas,monospace">chrome.storage.local</text>
+    <path d="M20 94H294" stroke="#e1e6f1"/>
+    <text x="21" y="121" font-size="17" fill="#445269">保存本次读数和偏好</text>
+    <text x="21" y="147" font-size="17" fill="#445269">通知已打开的扩展页面</text>
+  </g>
+  <g transform="translate(410,323)">
+    <rect width="314" height="173" rx="14" fill="#ffffff" stroke="#d4d9e7"/>
+    <rect x="20" y="19" width="36" height="29" rx="8" fill="#e1eeff"/>
+    <text x="38" y="39" text-anchor="middle" font-weight="700" font-size="15" fill="#234e97">05</text>
+    <text x="68" y="40" font-size="21" font-weight="700">弹窗与侧边栏</text>
+    <text x="21" y="77" fill="#234e97" font-size="16" font-family="Consolas,monospace">useExtensionState</text>
+    <path d="M20 94H294" stroke="#e1e6f1"/>
+    <text x="21" y="121" font-size="17" fill="#445269">订阅更新并读取本地数据</text>
+    <text x="21" y="147" font-size="17" fill="#445269">按当前设置显示结果</text>
+  </g>
+  <g transform="translate(36,323)">
+    <rect width="314" height="173" rx="14" fill="#ffffff" stroke="#d4d9e7"/>
+    <rect x="20" y="19" width="36" height="29" rx="8" fill="#e1eeff"/>
+    <text x="38" y="39" text-anchor="middle" font-weight="700" font-size="15" fill="#234e97">06</text>
+    <text x="68" y="40" font-size="21" font-weight="700">手动导出</text>
+    <text x="21" y="77" fill="#234e97" font-size="16" font-family="Consolas,monospace">exportData</text>
+    <path d="M20 94H294" stroke="#e1e6f1"/>
+    <text x="21" y="121" font-size="17" fill="#445269">过滤已知的凭据字段</text>
+    <text x="21" y="147" font-size="17" fill="#445269">将报告下载到本机</text>
+  </g>
+  </g>
+</svg>

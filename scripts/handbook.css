@@ -1,0 +1,102 @@
+/* Copyright 2026 szmina
+ * SPDX-License-Identifier: Apache-2.0 */
+:root {
+  color: #233148;
+  background: #fff;
+  font: 16px/1.8 -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei", sans-serif;
+  --accent: #096960;
+  --line: #dfe6ec;
+  --muted: #53657a;
+  --soft: #f5f8fb;
+}
+* { box-sizing: border-box; }
+body {
+  display: grid;
+  grid-template-columns: 264px minmax(0, 1fr);
+  max-width: 1320px;
+  margin: auto;
+}
+a { color: var(--accent); text-underline-offset: .24em; text-decoration-thickness: 1px; }
+a:hover, a:focus-visible { color: #084bb2; }
+aside {
+  position: sticky;
+  top: 0;
+  background: var(--soft);
+  border-right: 1px solid var(--line);
+  height: 100vh;
+  overflow: auto;
+  padding: 1.8rem 1.25rem;
+}
+.brand, nav a, header { display: flex; align-items: center; gap: .8rem; }
+.brand { margin: 0 .5rem .75rem; line-height: 1.45; }
+.brand b { font-size: 1.1rem; }
+.brand small { display: block; color: var(--muted); font-size: .76rem; }
+nav strong {
+  display: block;
+  margin: 1.45rem .55rem .3rem;
+  color: var(--muted);
+  font-size: .78rem;
+  letter-spacing: .06em;
+}
+nav a { padding: .27rem .55rem; border-radius: .4rem; color: #203650; font-size: .91rem; }
+nav a, header a, footer a { text-decoration: none; }
+nav a:hover, nav a:focus-visible { color: #07594f; background: #e0efed; }
+nav span, header span { font: 600 .78rem/1.5 Consolas, monospace; color: var(--accent); }
+footer {
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+  font-size: .78rem;
+  margin: 1.7rem .55rem 0;
+  padding-top: 1rem;
+}
+main { padding: 0 clamp(1.4rem, 5.3vw, 5.5rem); overflow-wrap: anywhere; }
+section { padding: 2.2rem 0 2.8rem; border-bottom: 1px solid var(--line); }
+header { justify-content: space-between; margin-bottom: 1.3rem; }
+header a { font-size: .84rem; border: 1px solid #bdd9d6; border-radius: 2rem; padding: .12rem .8rem; }
+h1, h2, h3 { color: #12263e; line-height: 1.35; text-wrap: balance; }
+h1 { font-size: clamp(1.85rem, 3vw, 2.45rem); margin: 0 0 1.1rem; letter-spacing: -.025em; }
+h2 { font-size: 1.42rem; margin: 2.1rem 0 1rem; }
+h3 { font-size: 1.15rem; margin: 1.65rem 0 .8rem; }
+p, ol, ul, table, pre { margin: 0 0 1.1rem; }
+ol, ul { padding-left: 1.5rem; }
+li + li { margin-top: .45rem; }
+li::marker { color: var(--accent); font-weight: 600; }
+main img { display: block; width: 100%; height: auto; border: 1px solid var(--line); border-radius: .85rem; }
+em { color: var(--muted); font-size: .92rem; }
+code { font: .89em/1.55 Consolas, "Liberation Mono", monospace; }
+:not(pre) > code { background: #edf4f6; color: #155b64; padding: .1em .25em; border-radius: .23rem; }
+pre {
+  color: #edf8ff;
+  background: #14283c;
+  overflow: auto;
+  padding: 1.15rem 1.35rem;
+  border-radius: .62rem;
+  line-height: 1.5;
+}
+table { border-spacing: 0; width: 100%; font-size: .92rem; line-height: 1.65; }
+th, td { text-align: left; padding: .7rem .86rem; vertical-align: top; border-bottom: 1px solid var(--line); }
+th { background: var(--soft); color: #243f5d; }
+td:first-child { min-width: 6.5em; }
+blockquote { margin: 1rem 0; padding: .9rem 1.1rem; border-left: 3px solid var(--accent); background: #f0f9f7; }
+blockquote p:last-child { margin: 0; }
+@media (max-width: 810px) {
+  body { display: block; }
+  aside { height: auto; position: static; border: 0; padding: 1.3rem; }
+  nav { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  nav strong { grid-column: 1/-1; margin-top: .8rem; }
+  nav a { font-size: .83rem; gap: .5rem; }
+  footer { margin-top: 1rem; }
+  footer p { margin: .25rem 0; }
+  main { padding: 0 1.35rem; }
+  table { display: block; overflow-x: auto; }
+  th, td { min-width: 8rem; }
+}
+@media print {
+  body { display: block; }
+  aside, header a { display: none; }
+  main { padding: 0; font-size: 10pt; }
+  section { break-before: page; border: 0; padding: 0; }
+  tr, pre, img { break-inside: avoid; }
+  pre { white-space: pre-wrap; color: #14283c; background: white; }
+  h1, h2, h3 { break-after: avoid; }
+}

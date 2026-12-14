@@ -23,6 +23,13 @@ jobs:
         run: npm ci --no-audit --no-fund
       - name: Check types and run tests
         run: npm run check
+      - name: Check documentation links and images
+        run: python3 scripts/verify_docs.py
+      - name: Build the offline handbook
+        run: |
+          python3 -m venv "$RUNNER_TEMP/handbook"
+          "$RUNNER_TEMP/handbook/bin/python" -m pip install --only-binary=:all: --require-hashes -r scripts/requirements-docs.txt
+          "$RUNNER_TEMP/handbook/bin/python" scripts/build_handbook.py
       - name: Render synthetic examples
         run: npm run preview
       - name: Build both browser packages
