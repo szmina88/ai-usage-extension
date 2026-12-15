@@ -1,6 +1,8 @@
-# AI 用量统计
+# AI 用量统计 · Chrome 商店候选版 2.0.1
 
 [English](README.en.md) · [安装与使用](docs/zh-CN/guide.md) · [隐私政策](PRIVACY.md) · [开发指南](docs/zh-CN/development.md) · [版本记录](CHANGELOG.md)
+
+**当前分支 `chrome-store-candidate` 用于 Chrome 应用商店。** 2.0.1 仍是候选版，尚未上架。GitHub 原版在 [`main`](https://github.com/szmina88/ai-usage-extension/tree/main) 分支独立维护。要查看发布当天的完整源码，请使用 [`v2.0.0` 标签](https://github.com/szmina88/ai-usage-extension/tree/v2.0.0)。
 
 在 Chrome 或 Microsoft Edge 的工具栏里查看 ChatGPT 和 Gemini 还剩多少额度、何时重置。打开侧边栏可以查看可用的 Token 统计、存储空间和 Google One AI 点数。
 
@@ -8,9 +10,14 @@
 
 *图中数字均为示例。预览使用扩展自带的界面组件，实际使用时可在平台之间切换。*
 
-## Chrome 商店候选版 2.0.1
+## 选择版本
 
-这个分支用于测试首次授权和会话存储，尚未提交 Chrome 应用商店审核。需要现有的开源安装包时，请前往 [v2.0.0 发布页](https://github.com/szmina88/ai-usage-extension/releases/tag/v2.0.0)。两个版本的数据保存方式不同。
+| 版本 | 获取方式 | 读取和保存用量的方式 |
+| --- | --- | --- |
+| GitHub 原版 2.0.0 | [Chrome 和 Edge 安装包](https://github.com/szmina88/ai-usage-extension/releases/tag/v2.0.0) | 沿用原版的网站读取和本地缓存方式，详见[原版隐私政策](https://github.com/szmina88/ai-usage-extension/blob/main/PRIVACY.md)。 |
+| Chrome 商店候选版 2.0.1 | 从当前分支构建 Chrome 安装包 | 先征得同意并申请网站权限。用量和账号资料仅保留在当前浏览器会话中，详见[商店版隐私政策](PRIVACY.md)。 |
+
+## 首次使用商店候选版
 
 - 在 Chrome 116 或更新版本中[加载构建目录](docs/zh-CN/guide.md)，打开工具栏弹窗，选择「查看并授权」。在设置页阅读说明后自行决定是否启用。
 - 选择「同意并申请网站权限」并完成浏览器授权后，扩展才会在指定网站加载脚本。请刷新已经打开的相关网页。选择「暂不启用」会保持关闭。
@@ -24,8 +31,9 @@
 建议使用 Node.js 24.15.0 和 npm。从空目录开始执行以下命令。
 
 ```sh
-git clone --branch chrome-store-candidate --single-branch https://github.com/szmina88/ai-usage-extension.git
-cd ai-usage-extension
+git clone --branch chrome-store-candidate --single-branch https://github.com/szmina88/ai-usage-extension.git ai-usage-extension-store
+cd ai-usage-extension-store
+git branch --show-current
 npm ci
 npm run check
 npm run preview

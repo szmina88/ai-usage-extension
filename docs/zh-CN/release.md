@@ -2,7 +2,9 @@
 
 [项目首页](../../README.md) · [English](../en/release.md)
 
-Chrome 和 Edge 使用同一版本号。安装包分别构建。当前两个目标都使用 Manifest V3，如果打包内容完全相同，两份 ZIP 可以拥有相同的 SHA-256 值。
+发布前运行 `git branch --show-current`，确认当前分支为 `chrome-store-candidate`。核对提交、版本号和安装包校验值后，只向 Chrome 应用商店上传下表中的 Chrome 包。此分支构建的 Edge 包供兼容性测试使用。
+
+GitHub 原版由 [`main`](https://github.com/szmina88/ai-usage-extension/tree/main) 分支维护。保留 [`v2.0.0` 标签](https://github.com/szmina88/ai-usage-extension/tree/v2.0.0)和对应的[发布文件](https://github.com/szmina88/ai-usage-extension/releases/tag/v2.0.0)。商店版单独发布，修复和回退都使用商店分支的提交。
 
 ## 准备版本
 
@@ -37,12 +39,12 @@ python scripts/build_handbook.py
 
 | 位置 | 用途 |
 | --- | --- |
-| `dist/chrome/ai-usage-extension-chrome-v2.0.1.zip` | Chrome 用户下载。 |
-| `dist/edge/ai-usage-extension-edge-v2.0.1.zip` | Edge 用户下载。 |
+| `dist/chrome/ai-usage-extension-chrome-v2.0.1.zip` | 提交 Chrome 应用商店审核的候选安装包。 |
+| `dist/edge/ai-usage-extension-edge-v2.0.1.zip` | 用于测试 Edge 兼容性。 |
 | `dist/ai-usage-extension-docs-v2.0.1.zip` | 中英文离线手册与原文。 |
 | `dist/SHA256SUMS.txt` | 核对两个浏览器安装包的 SHA-256 值。 |
 
-在 GitHub 上用同一提交创建版本标签和发布草稿。上传两个浏览器安装包、校验文件和本次构建的离线手册，确认文件名与文档链接一致。逐项记录[人工检查](testing.md)的结果，说明未验证的项目。发布后从公开链接下载附件，核对摘要和扩展清单。
+逐项记录[人工检查](testing.md)的结果和仍待验证的项目。在 Chrome 应用商店开发者后台核对条目、发布者、版本和隐私说明，再提交审核。公开后验证商店详情页和安装流程，将真实的商店链接补入本分支的中英文说明。保留 GitHub 原版的下载地址、安装包和标签。
 
 ## 校验下载
 

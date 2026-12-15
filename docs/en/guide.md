@@ -8,7 +8,7 @@ Read the [privacy guide](privacy.md) before installation. To explore without con
 
 ## Choose the browser package
 
-Build this branch using the [development guide](development.md). The candidate requires Chrome 116 or later. The v2.0.0 release assets remain the earlier version.
+For the original edition, download the Chrome or Edge package from the [GitHub v2.0.0 release](https://github.com/szmina88/ai-usage-extension/releases/tag/v2.0.0). The table below lists test packages built from `chrome-store-candidate` using the [development guide](development.md). The store candidate requires Chrome 116 or later. Use a separate browser profile and installation folder to preserve the original installation and its local records.
 
 | Browser | ZIP | Extensions page |
 | --- | --- | --- |

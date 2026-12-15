@@ -1,6 +1,8 @@
-# AI Usage Stats
+# AI Usage Stats · Chrome Web Store candidate 2.0.1
 
 [简体中文](README.md) · [User guide](docs/en/guide.md) · [Privacy policy](PRIVACY.md#english) · [Development](docs/en/development.md) · [Changelog](CHANGELOG.md)
+
+**The `chrome-store-candidate` branch is for the Chrome Web Store.** Version 2.0.1 is a candidate and is not yet listed. The original GitHub edition has its own [`main` branch](https://github.com/szmina88/ai-usage-extension/tree/main). The [`v2.0.0` tag](https://github.com/szmina88/ai-usage-extension/tree/v2.0.0) preserves the exact source of the original release.
 
 Check your remaining ChatGPT and Gemini allowances and reset times from the Chrome or Microsoft Edge toolbar. Open the side panel for available token counts, storage details and Google One AI credits.
 
@@ -8,9 +10,14 @@ Check your remaining ChatGPT and Gemini allowances and reset times from the Chro
 
 *Both examples use the shipping React components and invented values. The extension displays one provider at a time.*
 
-## Chrome Web Store candidate 2.0.1
+## Choose an edition
 
-This branch tests consent and session storage. It has not been published in the Chrome Web Store. The [v2.0.0 release](https://github.com/szmina88/ai-usage-extension/releases/tag/v2.0.0) remains available with its original storage behavior.
+| Edition | Where to get it | Access and storage |
+| --- | --- | --- |
+| GitHub 2.0.0 | [Chrome and Edge downloads](https://github.com/szmina88/ai-usage-extension/releases/tag/v2.0.0) | The original site access and local caching behavior is described in the [2.0.0 privacy policy](https://github.com/szmina88/ai-usage-extension/blob/main/PRIVACY.md#english). |
+| Chrome Web Store candidate 2.0.1 | Build the Chrome package from this branch | The extension asks for consent and site permissions. Usage and account details stay in the current session. See the [store privacy policy](PRIVACY.md#english). |
+
+## First use of the store candidate
 
 - [Load the build](docs/en/guide.md) in Chrome 116 or later. Open the popup, choose **Review access** and read the disclosure in settings.
 - Scripts run only after you choose **Agree and request site access** and grant the browser permissions. Reload any open provider tabs. Choosing **Not now** keeps access off.
@@ -24,8 +31,9 @@ The extension can request updates using an existing session. Google sync may bri
 Use Node.js 24.15.0 and npm. From an empty directory, run
 
 ```sh
-git clone --branch chrome-store-candidate --single-branch https://github.com/szmina88/ai-usage-extension.git
-cd ai-usage-extension
+git clone --branch chrome-store-candidate --single-branch https://github.com/szmina88/ai-usage-extension.git ai-usage-extension-store
+cd ai-usage-extension-store
+git branch --show-current
 npm ci
 npm run check
 npm run preview

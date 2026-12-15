@@ -8,7 +8,7 @@
 
 ## 选择安装文件
 
-在本分支按[开发指南](development.md)构建安装包。候选版要求 Chrome 116 或更新版本。GitHub v2.0.0 附件仍是之前的稳定版。
+要安装原版，请从 [GitHub v2.0.0 发布页](https://github.com/szmina88/ai-usage-extension/releases/tag/v2.0.0)下载对应的 Chrome 或 Edge 安装包。下表列出的是从 `chrome-store-candidate` 分支按[开发指南](development.md)构建的测试文件。商店候选版需要 Chrome 116 或更新版本。建议使用单独的浏览器配置和解压目录，保留原版及其本地记录。
 
 | 浏览器 | 文件名 | 管理地址 |
 | --- | --- | --- |

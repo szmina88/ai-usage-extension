@@ -6,11 +6,14 @@
 
 ## 准备环境
 
+将商店版放在单独的 `ai-usage-extension-store` 目录，便于同时保留 GitHub 2.0.0 的工作目录。下方命令应输出分支名 `chrome-store-candidate`。针对商店版的修改从该分支开始，提交合并请求时也选择该分支作为目标。
+
 推荐 Node.js 24.15.0 和 npm 11。支持的 Node.js 范围写在 [package.json](../../package.json) 中。检查 ZIP 需要 Python 3.10 或更高版本，仅使用标准库。
 
 ```sh
-git clone --single-branch --branch chrome-store-candidate https://github.com/szmina88/ai-usage-extension.git
-cd ai-usage-extension
+git clone --single-branch --branch chrome-store-candidate https://github.com/szmina88/ai-usage-extension.git ai-usage-extension-store
+cd ai-usage-extension-store
+git branch --show-current
 npm ci
 npm run check
 npm run preview

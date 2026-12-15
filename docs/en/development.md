@@ -6,11 +6,14 @@ Start with local examples. Most parser and interface changes can be tested witho
 
 ## Set up a checkout
 
+Use a separate `ai-usage-extension-store` directory so you can keep your GitHub 2.0.0 checkout intact. The branch check below should print `chrome-store-candidate`. Start store changes from that branch and select it as the base for store pull requests.
+
 Use Node.js 24.15.0 and npm 11. See [package.json](../../package.json) for other supported Node versions. The archive verifier uses the Python 3.10+ standard library.
 
 ```sh
-git clone --single-branch --branch chrome-store-candidate https://github.com/szmina88/ai-usage-extension.git
-cd ai-usage-extension
+git clone --single-branch --branch chrome-store-candidate https://github.com/szmina88/ai-usage-extension.git ai-usage-extension-store
+cd ai-usage-extension-store
+git branch --show-current
 npm ci
 npm run check
 npm run preview

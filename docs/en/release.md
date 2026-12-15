@@ -2,7 +2,9 @@
 
 [Project home](../../README.en.md) · [简体中文](../zh-CN/release.md)
 
-Chrome and Edge share a version number. Build each archive separately. Both targets use Manifest V3, so identical ZIP contents can produce matching SHA-256 checksums.
+Run `git branch --show-current` before packaging and confirm it prints `chrome-store-candidate`. Check the commit, version and checksums. Upload only the Chrome package listed below to the Chrome Web Store. The Edge build on this branch is for compatibility testing.
+
+The original GitHub edition lives on [`main`](https://github.com/szmina88/ai-usage-extension/tree/main). Preserve the [`v2.0.0` tag](https://github.com/szmina88/ai-usage-extension/tree/v2.0.0) and its [release assets](https://github.com/szmina88/ai-usage-extension/releases/tag/v2.0.0). Release, fix and roll back the store edition using commits from the store branch.
 
 ## Prepare a release
 
@@ -37,12 +39,12 @@ The [handbook builder](../../scripts/build_handbook.py) packages both language e
 
 | Path | Purpose |
 | --- | --- |
-| `dist/chrome/ai-usage-extension-chrome-v2.0.1.zip` | Installation package for Chrome. |
-| `dist/edge/ai-usage-extension-edge-v2.0.1.zip` | Installation package for Edge. |
+| `dist/chrome/ai-usage-extension-chrome-v2.0.1.zip` | Candidate package for Chrome Web Store review. |
+| `dist/edge/ai-usage-extension-edge-v2.0.1.zip` | Edge compatibility testing. |
 | `dist/ai-usage-extension-docs-v2.0.1.zip` | Offline handbook and Markdown sources. |
 | `dist/SHA256SUMS.txt` | Verify the two browser packages. |
 
-Use the same commit for the Git tag and GitHub release draft. Upload the two browser packages, checksum file and any handbook built for this release. Confirm that their names match the download links. Record the results of [manual checks](testing.md), including any checks still outstanding. After publication, download the assets using public links and verify the checksums and manifests.
+Record the results of the [manual checks](testing.md) and any remaining gaps. Verify the listing, publisher, version and privacy disclosures in the Chrome Web Store Developer Dashboard before submitting for review. Once the listing is public, verify the installation flow and add the confirmed store URL to the Chinese and English guides on this branch. Keep the original GitHub download links, packages and tag intact.
 
 ## Verify a download
 

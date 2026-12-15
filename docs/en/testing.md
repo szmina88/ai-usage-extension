@@ -60,4 +60,4 @@ The [consent](../../tests/consent.test.ts) and [UI](../../tests/consentGate.test
 - [ ] Export reports using dedicated test data. Inspect the fields and remove the files. Check the Gemini-only and full cache controls separately.
 - [ ] Record the browser version, platform, reproduction steps and results. Replace personal details with invented examples.
 
-[GitHub Actions](../../.github/workflows/verify.yml) checks pushes and pull requests to the main branch. Its offline tests and archive checks cannot establish live site compatibility, account permissions or actual browser interactions.
+[GitHub Actions](../../.github/workflows/verify.yml) checks pushes and pull requests targeting `chrome-store-candidate`. Review the results for the specific commit you are testing. Offline tests and archive checks cannot establish live site compatibility, account permissions or actual browser interactions.

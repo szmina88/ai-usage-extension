@@ -60,4 +60,4 @@ node scripts/check_worker.mjs
 - [ ] 使用专用测试数据导出两种报告，核对字段后清理文件。依次测试清除 Gemini 和清除全部缓存。
 - [ ] 记录浏览器版本、平台、复现步骤和验证结果。涉及个人信息时改用虚构样例。
 
-[GitHub Actions](../../.github/workflows/verify.yml) 会在向主分支提交代码或提出合并请求时检查构建。它验证软件包和离线用例，无法确认服务提供方当前页面、账号权限或浏览器实际交互。
+[GitHub Actions](../../.github/workflows/verify.yml) 会检查推送到 `chrome-store-candidate` 的提交和以该分支为目标的合并请求。请在对应提交下查看测试结果。离线测试和安装包检查无法确认服务提供方当前页面、账号权限或浏览器实际交互。
