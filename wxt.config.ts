@@ -42,7 +42,7 @@ export default defineConfig({
     description: '__MSG_extDescription__',
     version: pkg.version,
     default_locale: 'zh_CN',
-    permissions: ['storage', 'sidePanel'],
+    permissions: ['storage', 'sidePanel', 'alarms'],
     host_permissions: ['https://gemini.google.com/*', 'https://one.google.com/*'],
     icons: {
       16: 'icon/16.png',

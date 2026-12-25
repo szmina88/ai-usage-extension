@@ -8,18 +8,27 @@ Check your remaining ChatGPT and Gemini allowances and reset times from the Chro
 
 *Both examples use the shipping React components and invented values. The extension displays one provider at a time.*
 
-## Install v2.0.0
+## New in v2.0.1
+
+The second card now estimates Skydive time from the remaining shared weekly allowance. Select Deep Research instead, or override the detected plan in settings. The Plus estimate assumes 60 minutes per week. Shorter usage limits can reduce actual availability.
+
+- Show reported image counts, subscription dates and the next reset card expiry. Both browsers use the new `alarms` permission to update the badge at 48, 24, 6 and 1 hour before expiry.
+- Include today in the rolling 7- and 30-day windows using Beijing time. Query an inclusive date range from an active, signed-in ChatGPT tab. Available history depends on the provider.
+- Show conversation coverage, response modes and reasoning effort. Titles appear asynchronously when available and are excluded from ChatGPT JSON exports. Conversation details use the latest report, independently of the date picker.
+- Configure the popup and side panel separately. Hidden cards release space. Missing initial readings stay blank while real zeros remain visible.
+
+## Install v2.0.1
 
 | Browser | Package | Extensions page |
 | --- | --- | --- |
-| Google Chrome | [Download for Chrome](https://github.com/szmina88/ai-usage-extension/releases/download/v2.0.0/ai-usage-extension-chrome-v2.0.0.zip) | `chrome://extensions` |
-| Microsoft Edge | [Download for Edge](https://github.com/szmina88/ai-usage-extension/releases/download/v2.0.0/ai-usage-extension-edge-v2.0.0.zip) | `edge://extensions` |
+| Google Chrome | [Download for Chrome](https://github.com/szmina88/ai-usage-extension/releases/download/v2.0.1/ai-usage-extension-chrome-v2.0.1.zip) | `chrome://extensions` |
+| Microsoft Edge | [Download for Edge](https://github.com/szmina88/ai-usage-extension/releases/download/v2.0.1/ai-usage-extension-edge-v2.0.1.zip) | `edge://extensions` |
 
 Extract the ZIP to a permanent folder. Enable developer mode on the extensions page, choose **Load unpacked** and select the folder containing `manifest.json`. Keep the folder in place while the extension is installed.
 
-[Release notes](https://github.com/szmina88/ai-usage-extension/releases/tag/v2.0.0) · [SHA-256 checksums](https://github.com/szmina88/ai-usage-extension/releases/download/v2.0.0/SHA256SUMS.txt)
+[Release notes](https://github.com/szmina88/ai-usage-extension/releases/tag/v2.0.1) · [SHA-256 checksums](https://github.com/szmina88/ai-usage-extension/releases/download/v2.0.1/SHA256SUMS.txt)
 
-[Download the offline handbook](https://github.com/szmina88/ai-usage-extension/releases/download/v2.0.0/ai-usage-extension-docs-v2.0.0.zip). Extract the archive, then open `en.html` for English or `index.html` for Chinese. The package includes editable Markdown and illustrations.
+[Download the offline handbook](https://github.com/szmina88/ai-usage-extension/releases/download/v2.0.1/ai-usage-extension-docs-v2.0.1.zip). Extract the archive, then open `en.html` for English or `index.html` for Chinese. The package includes editable Markdown and illustrations.
 
 ## Before you use it
 

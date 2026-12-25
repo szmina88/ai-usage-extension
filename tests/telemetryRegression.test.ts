@@ -115,6 +115,22 @@ describe('1. matchTelemetryEndpoint — all 11 routes, HTTP methods, origin & qu
       expectedGroupBy?: string;
     }> = [
       {
+        url: 'https://chatgpt.com/backend-api/wham/rate-limit-reset-credits/history',
+        method: 'GET', expectedEndpoint: 'reset-history', expectedWindowKey: 'default',
+      },
+      {
+        url: 'https://chatgpt.com/backend-api/subscriptions/credits/discount-offer',
+        method: 'GET', expectedEndpoint: 'credit-offers', expectedWindowKey: 'default',
+      },
+      {
+        url: 'https://chatgpt.com/backend-api/subscriptions?account_id=test',
+        method: 'GET', expectedEndpoint: 'subscription', expectedWindowKey: 'default',
+      },
+      {
+        url: 'https://chatgpt.com/backend-api/subscriptions/auto_top_up/settings',
+        method: 'GET', expectedEndpoint: 'auto-top-up', expectedWindowKey: 'default',
+      },
+      {
         url: 'https://chatgpt.com/backend-api/conversation/init',
         method: 'POST',
         expectedEndpoint: 'conversation-init',
@@ -733,7 +749,7 @@ describe('5. Batch 2 · 消息与文本 Token (daily-workspace-usage-counts)', (
     const weeklyMetric = workspaceWindowToTokenMetric(parsed7d);
     expect(weeklyMetric).toEqual({
       id: 'token-usage',
-      label: '本周已用',
+      label: '近 7 天', periodLabel: 'rolling:7',
       period: 'weekly',
       unit: 'tokens',
       used: '2111000000',
@@ -742,7 +758,7 @@ describe('5. Batch 2 · 消息与文本 Token (daily-workspace-usage-counts)', (
     const monthlyMetric = workspaceWindowToTokenMetric(parsed30d);
     expect(monthlyMetric).toEqual({
       id: 'token-usage',
-      label: '本月已用',
+      label: '近 30 天', periodLabel: 'rolling:30',
       period: 'monthly',
       unit: 'tokens',
       used: '8155409194',

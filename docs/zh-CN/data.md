@@ -2,7 +2,7 @@
 
 [项目首页](../../README.md) · [English](../en/data.md)
 
-版本号 `2.0.0` 表示软件版本。`schemaVersion: 1` 表示数据格式版本。两者各自独立。字段定义见 [types.ts](../../src/shared/types.ts)、[telemetryTypes.ts](../../src/shared/telemetryTypes.ts) 和 [geminiTypes.ts](../../src/shared/geminiTypes.ts)。
+版本号 `2.0.1` 表示软件版本。`schemaVersion: 1` 表示数据格式版本。两者各自独立。字段定义见 [types.ts](../../src/shared/types.ts)、[telemetryTypes.ts](../../src/shared/telemetryTypes.ts) 和 [geminiTypes.ts](../../src/shared/geminiTypes.ts)。
 
 ## 从一条消息开始
 

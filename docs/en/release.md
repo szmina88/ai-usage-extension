@@ -36,9 +36,9 @@ The [handbook builder](../../scripts/build_handbook.py) packages both language e
 
 | Path | Purpose |
 | --- | --- |
-| `dist/chrome/ai-usage-extension-chrome-v2.0.0.zip` | Installation package for Chrome. |
-| `dist/edge/ai-usage-extension-edge-v2.0.0.zip` | Installation package for Edge. |
-| `dist/ai-usage-extension-docs-v2.0.0.zip` | Offline handbook and Markdown sources. |
+| `dist/chrome/ai-usage-extension-chrome-v2.0.1.zip` | Installation package for Chrome. |
+| `dist/edge/ai-usage-extension-edge-v2.0.1.zip` | Installation package for Edge. |
+| `dist/ai-usage-extension-docs-v2.0.1.zip` | Offline handbook and Markdown sources. |
 | `dist/SHA256SUMS.txt` | Verify the two browser packages. |
 
 Use the same commit for the Git tag and GitHub release draft. Upload the two browser packages, checksum file and any handbook built for this release. Confirm that their names match the download links. Record the results of [manual checks](testing.md), including any checks still outstanding. After publication, download the assets using public links and verify the checksums and manifests.
@@ -48,8 +48,8 @@ Use the same commit for the Git tag and GitHub release draft. Upload the two bro
 In Windows PowerShell, run the following from the download directory. Compare the result with the corresponding entry in `SHA256SUMS.txt`.
 
 ```powershell
-Get-FileHash -Algorithm SHA256 -LiteralPath .\ai-usage-extension-chrome-v2.0.0.zip
-Get-FileHash -Algorithm SHA256 -LiteralPath .\ai-usage-extension-edge-v2.0.0.zip
+Get-FileHash -Algorithm SHA256 -LiteralPath .\ai-usage-extension-chrome-v2.0.1.zip
+Get-FileHash -Algorithm SHA256 -LiteralPath .\ai-usage-extension-edge-v2.0.1.zip
 ```
 
 On Linux, place both browser archives and the checksum file together and run `sha256sum -c SHA256SUMS.txt`. A checksum can detect a damaged download. Also confirm that the files came from this project’s repository.

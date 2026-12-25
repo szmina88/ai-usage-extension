@@ -1,14 +1,11 @@
 // Copyright 2026 szmina
 // SPDX-License-Identifier: Apache-2.0
 
-/**
- * All values read from browser storage may outlive this version of the code.
- * Validate the shape before use. Keep display preferences separate from the
- * cached readings so clearing personal data preserves the user's chosen layout.
- */
 import {
   DEFAULT_PREVIEW_STATE,
   DEFAULT_SETTINGS,
+  SKYDIVE_PLANS,
+  type UsageFeatureToggles,
   STORAGE_KEYS,
   type ActivePlatform,
   type LanguagePreference,
@@ -148,16 +145,51 @@ export async function getStoredSettings(): Promise<UsageSettingsV1> {
     typeof raw.language === 'string' && VALID_LANGUAGES.has(raw.language as LanguagePreference)
       ? (raw.language as LanguagePreference)
       : DEFAULT_SETTINGS.language;
-  const boolOrDefault = (key: keyof Omit<UsageSettingsV1, 'theme' | 'language'>): boolean =>
-    typeof raw[key] === 'boolean' ? (raw[key] as boolean) : DEFAULT_SETTINGS[key];
+  const boolOrDefault = (key: keyof UsageFeatureToggles, legacy?: keyof UsageFeatureToggles): boolean =>
+    typeof raw[key] === 'boolean' ? raw[key] as boolean :
+      legacy && typeof raw[legacy] === 'boolean' ? raw[legacy] as boolean : DEFAULT_SETTINGS[key];
 
   return {
     theme,
     language,
+    middleCard: raw.middleCard === 'deep-research' ? 'deep-research' : DEFAULT_SETTINGS.middleCard,
+    skydivePlan: SKYDIVE_PLANS.find((plan) => plan === raw.skydivePlan) ?? DEFAULT_SETTINGS.skydivePlan,
+    showPopupModel: boolOrDefault('showPopupModel'),
+    showPopupWeekly: boolOrDefault('showPopupWeekly'),
+    showPopupMiddle: boolOrDefault('showPopupMiddle'),
+    showPopupImage: boolOrDefault('showPopupImage'),
+    showPopupReset: boolOrDefault('showPopupReset'),
+    showPopupSubscription: typeof raw.showPopupSubscription === 'boolean'
+      ? raw.showPopupSubscription : boolOrDefault('showPopupAccount'),
     showPopupAccount: boolOrDefault('showPopupAccount'),
     showPopupTokenRow: boolOrDefault('showPopupTokenRow'),
     showPopupTelemetryStrip: boolOrDefault('showPopupTelemetryStrip'),
     enableJsonExport: boolOrDefault('enableJsonExport'),
+    showSidePanelAccount: boolOrDefault('showSidePanelAccount', 'showPopupAccount'),
+    showSidePanelTokenRow: boolOrDefault('showSidePanelTokenRow', 'showPopupTokenRow'),
+    showSidePanelWeekly: boolOrDefault('showSidePanelWeekly'),
+    showSidePanelMiddle: boolOrDefault('showSidePanelMiddle'),
+    showSidePanelImage: boolOrDefault('showSidePanelImage'),
+    showSidePanelReset: boolOrDefault('showSidePanelReset'),
+    showSidePanelSubscription: boolOrDefault('showSidePanelSubscription', 'showSidePanelRealtimeAndCredits'),
+    showSidePanelModel: boolOrDefault('showSidePanelModel', 'showSidePanelRealtimeAndCredits'),
+    showSidePanelOffers: boolOrDefault('showSidePanelOffers', 'showSidePanelRealtimeAndCredits'),
+    showSidePanelResetHistory: boolOrDefault('showSidePanelResetHistory', 'showSidePanelRealtimeAndCredits'),
+    showSidePanelLimits: boolOrDefault('showSidePanelLimits'),
+    showSidePanelCredits: boolOrDefault('showSidePanelCredits'),
+    showSidePanelCreditEvents: boolOrDefault('showSidePanelCreditEvents'),
+    showSidePanelSeven: boolOrDefault('showSidePanelSeven'),
+    showSidePanelThirty: boolOrDefault('showSidePanelThirty'),
+    showSidePanelCustom: boolOrDefault('showSidePanelCustom'),
+    showSidePanelWorkspace: boolOrDefault('showSidePanelWorkspace'),
+    showSidePanelBreakdown: boolOrDefault('showSidePanelBreakdown'),
+    showSidePanelTools: boolOrDefault('showSidePanelTools'),
+    showSidePanelHistory: boolOrDefault('showSidePanelHistory', 'showSidePanelAnalytics'),
+    showSidePanelChats: boolOrDefault('showSidePanelChats', 'showSidePanelAnalytics'),
+    showSidePanelSpeed: boolOrDefault('showSidePanelSpeed'),
+    showSidePanelEffort: boolOrDefault('showSidePanelEffort'),
+    showSidePanelChatList: boolOrDefault('showSidePanelChatList'),
+    showSidePanelTitles: boolOrDefault('showSidePanelTitles'),
     showSidePanelQuickLinks: boolOrDefault('showSidePanelQuickLinks'),
     showSidePanelRealtimeAndCredits: boolOrDefault('showSidePanelRealtimeAndCredits'),
     showSidePanelStorage: boolOrDefault('showSidePanelStorage'),

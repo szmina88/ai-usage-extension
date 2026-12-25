@@ -1,11 +1,10 @@
 // Copyright 2026 szmina
 // SPDX-License-Identifier: Apache-2.0
 
-/**
- * The isolated script receives both DOM readings and structured page events.
- * Treat each event as untrusted, even when the origin matches. An event can update
- * one data source without invalidating the other sources in the same window.
- */
+import { RANGE_REQUEST, customWindow, rangePaths, type RangeEndpoint, type RangeResult } from '../src/shared/customAnalytics';
+import { analyticsDates } from '../src/shared/analyticsDates';
+import { isOverview, readOverviewMatch } from '../src/adapter/overviewPlan';
+import { accountKey } from '../src/shared/accountKey';
 import { defineContentScript } from 'wxt/utils/define-content-script';
 import { isTelemetryEndpointId } from '../src/adapter/apiEndpoints';
 import { parseLimitsProgressPayload } from '../src/adapter/initLimitsParser';
@@ -77,6 +76,7 @@ export default defineContentScript({
   main(ctx) {
     let disposed = false;
     let debounceTimer: ReturnType<typeof setTimeout> | null = null;
+    let watchingOverview = false;
     let discoveryObserver: MutationObserver | null = null;
     let containerObserver: MutationObserver | null = null;
     let closeWatcherObserver: MutationObserver | null = null;
@@ -85,12 +85,14 @@ export default defineContentScript({
     let lastFingerprint: string | null = null;
     let lastInitFingerprint: string | null = null;
     let lastWhamFingerprint: string | null = null;
-    let lastWorkspaceTokensFingerprint: string | null = null;
     let lastReadState: UsageReadState | null = null;
     let wasUsageOpen = false;
+    let profileKey: string | undefined;
+    let lastPlan = '';
+    let previousMatch: ReturnType<typeof readOverviewMatch>;
+    let staleMatch: ReturnType<typeof readOverviewMatch>;
 
     const telemetryFingerprints = new Map<string, string>();
-    const workspaceTokenMetricsByPeriod: Partial<Record<'weekly' | 'monthly', UsageMetric>> = {};
 
     const cleanupObservers = (): void => {
       discoveryObserver?.disconnect();
@@ -180,9 +182,10 @@ export default defineContentScript({
       closeWatcherObserver = null;
       activeContainer = null;
 
-      if (discoveryObserver) {
-        return;
-      }
+      const overview = isOverview(new URL(document.URL));
+      if (discoveryObserver && watchingOverview === overview) return;
+      discoveryObserver?.disconnect();
+      watchingOverview = overview;
 
       const root = document.body ?? document.documentElement;
       if (!root) {
@@ -193,6 +196,8 @@ export default defineContentScript({
         scheduleScan();
       });
       discoveryObserver.observe(root, {
+        characterData: overview,
+        ...(overview ? { attributes: true, attributeFilter: ['hidden', 'aria-hidden', 'open'] } : {}),
         childList: true,
         subtree: true,
       });
@@ -263,7 +268,35 @@ export default defineContentScript({
 
       const result = extractUsageFromDocument(document);
 
-      if (result.container && result.container.isConnected && isElementVisible(result.container)) {
+      // The plan and the quota progress bar load independently in sibling sections.
+      const overview = isOverview(new URL(document.URL));
+      if (overview && profileKey && result.state !== 'signed-out' && !document.hidden) {
+        const match = readOverviewMatch(document);
+        const stale = match && match.node === staleMatch?.node && match.tier === staleMatch.tier;
+        if (match && !stale) {
+          previousMatch = match;
+          staleMatch = undefined;
+          const { tier } = match;
+          const fingerprint = profileKey + ':' + tier;
+          if (fingerprint !== lastPlan) {
+            lastPlan = fingerprint;
+            sendRuntimeMessage({
+              type: 'USAGE_TELEMETRY_PUSH',
+              payload: {
+                endpoint: 'overview-plan',
+                data: { tier, accountHash: profileKey, capturedAt: new Date().toISOString() },
+              },
+            });
+          }
+        }
+      } else {
+        lastPlan = '';
+        if (!overview) previousMatch = staleMatch = undefined;
+      }
+
+      if (overview) {
+        startDiscoveryMode();
+      } else if (result.container && result.container.isConnected && isElementVisible(result.container)) {
         enterFocusedMode(result.container);
       } else {
         wasUsageOpen = false;
@@ -300,10 +333,11 @@ export default defineContentScript({
           lastFingerprint = null;
           lastInitFingerprint = null;
           lastWhamFingerprint = null;
-          lastWorkspaceTokensFingerprint = null;
+          profileKey = undefined;
+          staleMatch = previousMatch;
+          previousMatch = undefined;
+          lastPlan = '';
           telemetryFingerprints.clear();
-          delete workspaceTokenMetricsByPeriod.weekly;
-          delete workspaceTokenMetricsByPeriod.monthly;
         }
         sendRuntimeMessage({
           type: 'USAGE_STATE_UPDATE',
@@ -330,6 +364,7 @@ export default defineContentScript({
 
     function handleVisibilityChange(): void {
       if (document.visibilityState === 'visible') {
+        lastPlan = '';
         scheduleScan();
         sendRuntimeMessage({ type: 'PLATFORM_TAB_ACTIVE', platform: 'chatgpt' });
       }
@@ -347,6 +382,7 @@ export default defineContentScript({
       sendRuntimeMessage({
         type: 'USAGE_SNAPSHOT_PUSH',
         channel: 'conversation-init',
+          ...(profileKey ? { profileKey } : {}),
         payload: {
           schemaVersion: 1,
           source: 'chatgpt-usage-page',
@@ -376,6 +412,7 @@ export default defineContentScript({
         sendRuntimeMessage({
           type: 'USAGE_SNAPSHOT_PUSH',
           channel: 'wham-usage',
+          ...(profileKey ? { profileKey } : {}),
           payload: {
             schemaVersion: 1,
             source: 'chatgpt-usage-page',
@@ -387,30 +424,23 @@ export default defineContentScript({
       }
 
       if (patch.endpoint === 'daily-workspace-usage-counts') {
+        const { start7, start30, end } = analyticsDates();
+        const range = patch.data.window;
+        if (range.endDate !== end || range.startDate !== (range.days === 7 ? start7 : start30)) return;
         const metric = workspaceWindowToTokenMetric(patch.data);
         if (!metric || (metric.period !== 'weekly' && metric.period !== 'monthly')) {
           return;
         }
-        workspaceTokenMetricsByPeriod[metric.period] = metric;
-        const combinedMetrics = Object.values(workspaceTokenMetricsByPeriod).filter(
-          (m): m is UsageMetric => m !== undefined,
-        );
-        if (combinedMetrics.length === 0) {
-          return;
-        }
-        const fingerprint = computeMetricsFingerprint(combinedMetrics);
-        if (fingerprint === lastWorkspaceTokensFingerprint) {
-          return;
-        }
-        lastWorkspaceTokensFingerprint = fingerprint;
+        // Merge periods in the account-scoped background store only.
         sendRuntimeMessage({
           type: 'USAGE_SNAPSHOT_PUSH',
           channel: 'workspace-tokens',
+          ...(profileKey ? { profileKey } : {}),
           payload: {
             schemaVersion: 1,
             source: 'chatgpt-usage-page',
             capturedAt: patch.data.capturedAt,
-            metrics: combinedMetrics,
+            metrics: [metric],
           },
         });
       }
@@ -451,11 +481,15 @@ export default defineContentScript({
 
         const dedupKey = `${rawEndpoint}::${windowMeta.windowKey}`;
         const fingerprint = computeTelemetryFingerprint(patch);
-        if (telemetryFingerprints.get(dedupKey) !== fingerprint) {
+        // Equal values can still be a new authoritative reading after a reset.
+        if (['wham-usage', 'conversation-init', 'rate-limit-reset-credits', 'subscription', 'auto-top-up',
+             'thread-usage-query-v2', 'reset-history'].includes(rawEndpoint)
+            || telemetryFingerprints.get(dedupKey) !== fingerprint) {
           telemetryFingerprints.set(dedupKey, fingerprint);
           sendRuntimeMessage({
             type: 'USAGE_TELEMETRY_PUSH',
             payload: patch,
+            ...(profileKey ? { profileKey } : {}),
           });
         }
 
@@ -519,6 +553,21 @@ export default defineContentScript({
         const fp = `${email ?? ''}|${nickname ?? ''}|${avatarUrl ?? ''}`;
         if (telemetryFingerprints.get('account-profile') !== fp) {
           telemetryFingerprints.set('account-profile', fp);
+          if (email) {
+            const key = accountKey(email.toLowerCase());
+            if (profileKey && profileKey !== key) {
+              // Do not bind the old account's still-visible plan to the new login.
+              staleMatch = previousMatch;
+              previousMatch = undefined;
+              lastPlan = '';
+              lastFingerprint = null;
+              lastWhamFingerprint = null;
+              lastInitFingerprint = null;
+              telemetryFingerprints.clear();
+            }
+            profileKey = key;
+            scheduleScan();
+          }
           sendRuntimeMessage({
             type: 'USAGE_TELEMETRY_PUSH',
             payload: {
@@ -558,13 +607,47 @@ export default defineContentScript({
       if (disposed || !isRecord(message)) {
         return undefined;
       }
+      if (message.type === RANGE_REQUEST && _sender.id === chrome.runtime.id) {
+        const range = customWindow(message.start, message.end);
+        if (!range) { sendResponse({status:400,failed:4}); return false; }
+        const account = profileKey;
+        const {port1,port2} = new MessageChannel();
+        const timer = setTimeout(() => { port1.close(); sendResponse({failed:4}); }, 48000);
+        port1.onmessage = event => {
+          clearTimeout(timer);
+          port1.close();
+          if (disposed || account !== profileKey) { sendResponse({status:401,failed:4}); return; }
+          const result: RangeResult = { failed:4, status:event.data?.status };
+          const at = new Date().toISOString();
+          for (const endpoint of Object.keys(rangePaths) as RangeEndpoint[]) {
+            const raw = event.data?.reports?.[endpoint];
+            if (!isRecord(raw) || !Array.isArray(raw.data)) continue;
+            result.failed--;
+            if (!raw.data.length && endpoint !== 'daily-skill-usage-metrics' &&
+                endpoint !== 'daily-plugin-usage-metrics') continue;
+            const patch = parseTelemetryResponse(endpoint, raw, range, at);
+            switch (patch?.endpoint) {
+              case 'daily-workspace-usage-counts': if (patch.data.days.length) result.workspace = patch.data; break;
+              case 'daily-token-usage-breakdown': result.breakdown = patch.data; break;
+              case 'daily-plugin-usage-metrics': result.plugins = patch.data; break;
+              case 'daily-skill-usage-metrics': result.skills = patch.data; break;
+              default: result.failed++;
+            }
+          }
+          sendResponse(result);
+        };
+        window.postMessage({source:RANGE_REQUEST, start:range.startDate,end:range.endDate},
+          window.location.origin,[port2]);
+        return true;
+      }
       if (message['type'] === 'PING_PLATFORM') {
         sendResponse({ platform: 'chatgpt' });
         return false;
       }
       if (message['type'] === 'USAGE_REQUEST_REFRESH') {
+        if (isOverview(new URL(document.URL))) scheduleScan();
         try {
-          window.postMessage({ source: REFRESH_ALL_SOURCE }, window.location.origin);
+          window.postMessage({ source: REFRESH_ALL_SOURCE, quick: message['quick'] === true }, window.location.origin);
           sendResponse({ ok: true });
         } catch {
           sendResponse({ ok: false });

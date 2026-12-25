@@ -1,11 +1,7 @@
 // Copyright 2026 szmina
 // SPDX-License-Identifier: Apache-2.0
 
-/**
- * Treat one visible quota card as the unit of extraction. A date or a count in
- * the adjacent card must never complete a partial reading. Keep ambiguous values
- * absent and retain the original reset label if the time zone is unknown.
- */
+import { accountKey } from '../shared/accountKey';
 import type {
   UsageMetric,
   UsageMetricId,
@@ -1358,24 +1354,7 @@ function deduplicateMetrics(metrics: UsageMetric[]): UsageMetric[] {
 }
 
 /**
- * Uses FNV-1a to compare account hints. This stable identifier can be guessed
- * from known email addresses. Treat it as personal data.
- */
-function fnv1aHex64(input: string): string {
-  let h1 = 0x811c9dc5;
-  let h2 = 0x050c5d1f;
-  for (let i = 0; i < input.length; i++) {
-    const code = input.charCodeAt(i);
-    h1 ^= code;
-    h1 = Math.imul(h1, 0x01000193);
-    h2 ^= code + ((i + 1) & 0xff);
-    h2 = Math.imul(h2, 0x01000193);
-  }
-  return `${(h1 >>> 0).toString(16).padStart(8, '0')}${(h2 >>> 0).toString(16).padStart(8, '0')}`;
-}
-
-/**
- * Optionally derives a pseudonymous continuity hash if a visible account handle/email appears
+ * Optionally derives a non-PII continuity hash if a visible account handle/email appears
  * in Settings header/footer or profile trigger. Never reads cookies, tokens, or conversations.
  */
 function extractVisibleAccountHash(doc: Document, checkVisibility: boolean): string | undefined {
@@ -1401,13 +1380,13 @@ function extractVisibleAccountHash(doc: Document, checkVisibility: boolean): str
 
       const explicitHandle = el.getAttribute('data-account-handle');
       if (explicitHandle && explicitHandle.trim()) {
-        return fnv1aHex64(explicitHandle.trim().toLowerCase());
+        return accountKey(explicitHandle.trim().toLowerCase());
       }
 
       const text = normalizeWhitespace(el.textContent ?? '');
       const emailMatch = emailRegex.exec(text);
       if (emailMatch) {
-        return fnv1aHex64(emailMatch[0].toLowerCase());
+        return accountKey(emailMatch[0].toLowerCase());
       }
     }
   }

@@ -1,12 +1,32 @@
 // Copyright 2026 szmina
 // SPDX-License-Identifier: Apache-2.0
 
-/**
- * Each patch describes one source of usage detail. An absent window indicates
- * that no result was recorded. Preserve explicit zeros and leave missing series
- * absent so a partial refresh cannot turn an unknown count into a measured zero.
- */
+import type { OverviewPlan } from './skydive';
+export type SubscriptionInfo = {
+  capturedAt: string;
+  plan?: string;
+  active: boolean | null;
+  willRenew: boolean | null;
+  renewsAt: string | null;
+  expiresAt: string | null;
+  cancelsAt: string | null;
+  billingPeriod?: string;
+};
+
+export type TopUpInfo = { capturedAt: string; enabled: boolean };
+
+export type ResetHistory = {
+  events?: Array<{ kind: 'granted' | 'redeemed' | 'other'; time: string }>;
+  capturedAt: string; from: string; asOf: string; count: number; more: boolean;
+};
+export type DiscountTier = { minimum: number; percentOff: number };
+export type CreditOffers = { capturedAt: string; once: DiscountTier[]; automatic: DiscountTier[] };
+
 export type TelemetryEndpointId =
+  | 'reset-history'
+  | 'credit-offers'
+  | 'subscription'
+  | 'auto-top-up'
   | 'conversation-init'
   | 'wham-usage'
   | 'rate-limit-reset-credits'
@@ -50,6 +70,7 @@ export type FeatureLimitProgressEntry = {
 };
 
 export type ConversationInitTelemetry = {
+  defaultModel?: string;
   capturedAt: string;
   limitsProgress: FeatureLimitProgressEntry[];
   modelLimitsCount: number;
@@ -267,6 +288,7 @@ export type DailyUsageBreakdownWindow = {
   units?: string;
   daysCount: number;
   dates: string[];
+  skydiveDays?: { date: string; value: number; share: number }[];
   attributionTotalValue: number;
   byModel: AttributionShareEntry[];
   byThreadSource: AttributionShareEntry[];
@@ -327,8 +349,9 @@ export type ThreadUsageGroupItem = {
 };
 
 export type SanitizedThreadUsageItem = {
-  /** Local pseudonymous short hash of thread_id for local pairing/dedup only */
+  /** Local non-PII short hash of thread_id for local pairing/dedup only */
   threadKey: string;
+  title?: string;
   fiveHourLimitPercent: number | null;
   weeklyLimitPercent: number | null;
   balanceUsageCredits: string | null;
@@ -403,7 +426,14 @@ export type UsageTelemetryV1 = {
   schemaVersion: 1;
   updatedAt: string;
   accountProfile?: AccountProfileTelemetry;
+  overviewPlan?: OverviewPlan;
+  subscription?: SubscriptionInfo;
+  topUp?: TopUpInfo;
+  resetHistory?: ResetHistory;
+  creditOffers?: CreditOffers;
   conversationInit?: ConversationInitTelemetry;
+  imageReading?: { capturedAt: string; entry: FeatureLimitProgressEntry };
+  imageError?: EndpointHttpStatusInfo;
   whamUsage?: WhamUsageTelemetry;
   resetCreditsDetail?: ResetCreditsDetailTelemetry;
   creditUsageEvents?: CreditUsageEventsTelemetry;
@@ -430,6 +460,11 @@ export function createEmptyTelemetry(): UsageTelemetryV1 {
 }
 
 export type TelemetryPatch =
+  | { endpoint: 'reset-history'; data: ResetHistory }
+  | { endpoint: 'credit-offers'; data: CreditOffers }
+  | { endpoint: 'subscription'; data: SubscriptionInfo }
+  | { endpoint: 'auto-top-up'; data: TopUpInfo }
+  | { endpoint: 'overview-plan'; data: OverviewPlan }
   | { endpoint: 'account-profile'; data: AccountProfileTelemetry }
   | { endpoint: 'conversation-init'; data: ConversationInitTelemetry }
   | { endpoint: 'wham-usage'; data: WhamUsageTelemetry }

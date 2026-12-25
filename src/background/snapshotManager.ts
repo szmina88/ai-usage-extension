@@ -1,12 +1,10 @@
 // Copyright 2026 szmina
 // SPDX-License-Identifier: Apache-2.0
 
-/**
- * All public update methods join a single queue. A method ending in Locked runs
- * inside that queue. Awaiting another queued operation from it would deadlock.
- * Storage writes span multiple keys. After a restart, restore each available piece
- * and tolerate missing fields from earlier extension versions.
- */
+import { cleanThreadTitle } from '../shared/threadTitle';
+import { TELEMETRY_ENDPOINT_IDS } from '../adapter/apiEndpoints';
+import { accountKey } from '../shared/accountKey';
+import { parseTier } from '../shared/skydive';
 import {
   clearLocalGeminiData,
   clearLocalQuotaData,
@@ -82,19 +80,7 @@ const JSON_OVER_DOM_PRIORITY_WINDOW_MS = 120_000;
 const MAX_CREDIT_USAGE_EVENTS = 200;
 const MAX_TELEMETRY_WINDOWS = 8;
 
-const VALID_TELEMETRY_ENDPOINTS = new Set<TelemetryEndpointId>([
-  'conversation-init',
-  'wham-usage',
-  'rate-limit-reset-credits',
-  'credit-usage-events',
-  'plan-limit-history',
-  'daily-token-usage-breakdown',
-  'daily-workspace-usage-counts',
-  'daily-plugin-usage-metrics',
-  'daily-skill-usage-metrics',
-  'thread-usage-query-v2',
-  'storage-usage',
-]);
+const VALID_TELEMETRY_ENDPOINTS = new Set<TelemetryEndpointId>(TELEMETRY_ENDPOINT_IDS);
 
 const VALID_HTTP_STATUS_KINDS = new Set<EndpointHttpStatusInfo['kind']>([
   'unauthorized',
@@ -313,7 +299,6 @@ export function createChromeSnapshotStorageAdapter(): SnapshotStorageAdapter {
   };
 }
 
-// Two token windows may coexist in a single view. Other cards have one slot each.
 function metricMergeKey(metric: UsageMetric): string {
   return metric.id === 'token-usage'
     ? `${metric.id}:${metric.period}:${metric.unit}`
@@ -583,6 +568,11 @@ export class SnapshotManager {
       return { ok: false, error: 'Unauthorized content sender' };
     }
 
+    const profile = this.cachedTelemetry?.accountProfile?.email;
+    if (profile && typeof message.profileKey === 'string' &&
+        accountKey(profile.trim().toLowerCase()) !== message.profileKey) {
+      return { ok: true, ignoredStale: true };
+    }
     const validated = validateSnapshot(message.payload);
     if (!validated) {
       return { ok: false, error: 'Invalid snapshot payload' };
@@ -618,7 +608,9 @@ export class SnapshotManager {
 
     const existingChannelEntry = this.cachedChannels[channel];
     let nextChannelCapturedAt = validated.capturedAt;
-    let nextChannelMetrics = validated.metrics;
+    let nextChannelMetrics = channel === 'workspace-tokens'
+      ? validated.metrics.map(metric => ({ ...metric, observedAt: validated.capturedAt }))
+      : validated.metrics;
 
     if (existingChannelEntry !== undefined) {
       const incomingTs = Date.parse(validated.capturedAt);
@@ -626,6 +618,12 @@ export class SnapshotManager {
       const isOlder =
         Number.isFinite(incomingTs) && Number.isFinite(existingTs) && incomingTs < existingTs;
 
+      if (channel === 'conversation-init' && !isOlder) {
+        // Feature responses can be partial. An omitted field is not a zero.
+        const seen = new Set(nextChannelMetrics.map(metricMergeKey));
+        nextChannelMetrics = [...nextChannelMetrics, ...existingChannelEntry.metrics.filter(m =>
+          !seen.has(metricMergeKey(m)) && (!m.resetAt || Date.parse(m.resetAt) > incomingTs))];
+      }
       if (channel === 'workspace-tokens') {
         // Merge by (period) within workspace-tokens so viewing 7d then 30d keeps both weekly & monthly totals
         const mergedWorkspace = new Map<string, UsageMetric>();
@@ -633,19 +631,15 @@ export class SnapshotManager {
           mergedWorkspace.set(metricMergeKey(existingMetric), existingMetric);
         }
 
-        const hasNewPeriod = validated.metrics.some(
-          (metric) => !mergedWorkspace.has(metricMergeKey(metric)),
-        );
-        if (isOlder && !hasNewPeriod) {
-          return { ok: true, ignoredStale: true };
-        }
-
-        for (const incomingMetric of validated.metrics) {
+        let accepted = false;
+        for (const incomingMetric of nextChannelMetrics) {
           const key = metricMergeKey(incomingMetric);
-          if (!isOlder || !mergedWorkspace.has(key)) {
-            mergedWorkspace.set(key, incomingMetric);
-          }
+          const previousMetric = mergedWorkspace.get(key);
+          if (previousMetric && incomingTs < Date.parse(previousMetric.observedAt ?? existingChannelEntry.capturedAt)) continue;
+          mergedWorkspace.set(key, incomingMetric);
+          accepted = true;
         }
+        if (!accepted) return { ok: true, ignoredStale: true };
 
         nextChannelMetrics = Array.from(mergedWorkspace.values());
         if (isOlder) {
@@ -658,7 +652,7 @@ export class SnapshotManager {
       // Deduplicate identical metric payloads for this channel when state is already ready
       const existingFingerprint = computeMetricsFingerprint(existingChannelEntry.metrics);
       const incomingFingerprint = computeMetricsFingerprint(nextChannelMetrics);
-      if (existingFingerprint === incomingFingerprint && existingMeta?.state === 'ready') {
+      if (channel !== 'workspace-tokens' && existingFingerprint === incomingFingerprint && existingMeta?.state === 'ready') {
         return { ok: true, deduplicated: true };
       }
     }
@@ -711,6 +705,7 @@ export class SnapshotManager {
       !isRecord(rawPayload) ||
       typeof rawPayload.endpoint !== 'string' ||
       (rawPayload.endpoint !== 'account-profile' &&
+        rawPayload.endpoint !== 'overview-plan' &&
         !VALID_TELEMETRY_ENDPOINTS.has(rawPayload.endpoint as TelemetryEndpointId)) ||
       !isRecord(rawPayload.data)
     ) {
@@ -736,9 +731,55 @@ export class SnapshotManager {
     }
 
     const patch = rawPayload as unknown as TelemetryPatch;
+    const storedEmail = this.cachedTelemetry?.accountProfile?.email;
+    const oldEmail = typeof storedEmail === 'string' ? storedEmail.trim().toLowerCase() : undefined;
+    // Ignore readings sent by a tab that still belongs to another signed-in profile.
+    if (oldEmail && typeof message.profileKey === 'string' && message.profileKey !== accountKey(oldEmail)) {
+      return { ok: true };
+    }
+    if (patch.endpoint === 'account-profile' && oldEmail &&
+        typeof patch.data.email === 'string' && patch.data.email.includes('@') &&
+        oldEmail !== patch.data.email.trim().toLowerCase()) {
+      await this.clearAccountDataLocked();
+      this.lastAccountHash = undefined;
+      this.cachedReadMeta = null;
+    }
     const next = cloneTelemetryBase(this.cachedTelemetry);
 
+    // Slow responses must not overwrite a newer observation from another tab.
+    const previous = {
+      'thread-usage-query-v2': next.threadUsage, 'reset-history': next.resetHistory, 'credit-offers': next.creditOffers,
+      subscription: next.subscription, 'auto-top-up': next.topUp,
+      'conversation-init': next.conversationInit, 'wham-usage': next.whamUsage,
+      'rate-limit-reset-credits': next.resetCreditsDetail, 'storage-usage': next.storageUsage,
+    } as Record<string, { capturedAt: string } | undefined>;
+    const before = previous[patch.endpoint];
+    if (before && Date.parse(before.capturedAt) > Date.parse(patch.data.capturedAt)) return { ok: true };
+
     switch (patch.endpoint) {
+      case 'reset-history':
+        next.resetHistory = patch.data;
+        break;
+      case 'credit-offers':
+        next.creditOffers = patch.data;
+        break;
+      case 'subscription':
+        next.subscription = patch.data;
+        break;
+      case 'auto-top-up':
+        next.topUp = patch.data;
+        break;
+      case 'overview-plan': {
+        const { tier, accountHash, capturedAt } = patch.data;
+        if (!oldEmail || accountHash !== accountKey(oldEmail) ||
+            (tier !== null && parseTier(tier) !== tier) ||
+            typeof capturedAt !== 'string' || !Number.isFinite(Date.parse(capturedAt)) ||
+            (next.overviewPlan && Date.parse(capturedAt) < Date.parse(next.overviewPlan.capturedAt))) {
+          return { ok: false, error: 'Invalid or stale overview plan' };
+        }
+        next.overviewPlan = { tier, accountHash, capturedAt };
+        break;
+      }
       case 'account-profile': {
         const prev = next.accountProfile;
         const email =
@@ -765,9 +806,22 @@ export class SnapshotManager {
         }
         break;
       }
-      case 'conversation-init':
-        next.conversationInit = patch.data;
+      case 'conversation-init': {
+        const entry = patch.data.limitsProgress.find(e => e.recognizedId === 'image-generation');
+        const previousInit = next.conversationInit;
+        if (!next.imageReading && previousInit) {
+          const old = previousInit.limitsProgress.find(e => e.recognizedId === 'image-generation');
+          if (old) next.imageReading = { capturedAt: previousInit.capturedAt, entry: old };
+        }
+        if (entry) {
+          next.imageReading = { capturedAt: patch.data.capturedAt, entry };
+          delete next.imageError;
+        }
+        next.conversationInit = !patch.data.defaultModel && next.conversationInit?.defaultModel
+          ? { ...patch.data, defaultModel: next.conversationInit.defaultModel }
+          : patch.data;
         break;
+      }
       case 'wham-usage':
         next.whamUsage = patch.data;
         break;
@@ -791,6 +845,9 @@ export class SnapshotManager {
         if (typeof windowKey !== 'string' || windowKey.trim() === '') {
           return { ok: false, error: 'Invalid workspace usage windowKey' };
         }
+        const previousWindow = next.workspaceUsageWindows[windowKey];
+        if (previousWindow && Date.parse(previousWindow.capturedAt) > Date.parse(patch.data.capturedAt))
+          return { ok: true, ignoredStale: true };
         next.workspaceUsageWindows[windowKey] = patch.data;
         next.workspaceUsageWindows = pruneWindowRecord(next.workspaceUsageWindows);
         break;
@@ -800,6 +857,9 @@ export class SnapshotManager {
         if (typeof windowKey !== 'string' || windowKey.trim() === '') {
           return { ok: false, error: 'Invalid usage breakdown windowKey' };
         }
+        const previousWindow = next.usageBreakdownWindows[windowKey];
+        if (previousWindow && Date.parse(previousWindow.capturedAt) > Date.parse(patch.data.capturedAt))
+          return { ok: true, ignoredStale: true };
         next.usageBreakdownWindows[windowKey] = patch.data;
         next.usageBreakdownWindows = pruneWindowRecord(next.usageBreakdownWindows);
         break;
@@ -809,6 +869,9 @@ export class SnapshotManager {
         if (typeof windowKey !== 'string' || windowKey.trim() === '') {
           return { ok: false, error: 'Invalid plugin metrics windowKey' };
         }
+        const previousWindow = next.pluginMetricsWindows[windowKey];
+        if (previousWindow && Date.parse(previousWindow.capturedAt) > Date.parse(patch.data.capturedAt))
+          return { ok: true, ignoredStale: true };
         next.pluginMetricsWindows[windowKey] = patch.data;
         next.pluginMetricsWindows = pruneWindowRecord(next.pluginMetricsWindows);
         break;
@@ -818,13 +881,24 @@ export class SnapshotManager {
         if (typeof windowKey !== 'string' || windowKey.trim() === '') {
           return { ok: false, error: 'Invalid skill metrics windowKey' };
         }
+        const previousWindow = next.skillMetricsWindows[windowKey];
+        if (previousWindow && Date.parse(previousWindow.capturedAt) > Date.parse(patch.data.capturedAt))
+          return { ok: true, ignoredStale: true };
         next.skillMetricsWindows[windowKey] = patch.data;
         next.skillMetricsWindows = pruneWindowRecord(next.skillMetricsWindows);
         break;
       }
-      case 'thread-usage-query-v2':
-        next.threadUsage = patch.data;
+      case 'thread-usage-query-v2': {
+        const titles = new Map(next.threadUsage?.threads.map(row => [row.threadKey, row.title]));
+        next.threadUsage = {
+          ...patch.data,
+          threads: patch.data.threads.map(row => {
+            const title = cleanThreadTitle(row.title) ?? cleanThreadTitle(titles.get(row.threadKey));
+            return title ? { ...row, title } : row;
+          }),
+        };
         break;
+      }
       case 'plan-limit-history':
         next.planLimitHistory = patch.data;
         break;
@@ -879,6 +953,10 @@ export class SnapshotManager {
 
     // Preserve all existing cached telemetry & snapshot data; only record lastHttpError
     const nextTelemetry = cloneTelemetryBase(this.cachedTelemetry);
+    if (statusInfo.status === 401) delete nextTelemetry.overviewPlan;
+    if (statusInfo.endpoint === 'conversation-init') {
+      nextTelemetry.imageError = statusInfo;
+    }
     nextTelemetry.lastHttpError = statusInfo;
     nextTelemetry.updatedAt = statusInfo.observedAt;
 
@@ -887,8 +965,6 @@ export class SnapshotManager {
     }
     this.cachedTelemetry = nextTelemetry;
 
-    // An HTTP failure can occur before the page confirms a sign-out. Preserve
-    // cached readings here. Explicit sign-out is handled by handleStateUpdateLocked.
     if (statusInfo.status === 401) {
       const meta: UsageReadMetaV1 = {
         state: 'signed-out',
@@ -1331,8 +1407,6 @@ export class SnapshotManager {
 
     const usageHash = nextGeminiUsage?.accountHash?.trim() || undefined;
     const creditsHash = nextGoogleOne?.accountHash?.trim() || undefined;
-    // Missing hints leave the match unknown. A false warning flag alone cannot
-    // establish that the two services are displaying the same account.
     const accountMismatchWarning = Boolean(
       usageHash && creditsHash && usageHash !== creditsHash,
     );

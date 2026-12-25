@@ -8,18 +8,22 @@
 
 *图中数字均为示例。预览使用扩展自带的界面组件，实际使用时可在平台之间切换。*
 
-## 安装 v2.0.0
+## v2.0.1 新功能
+
+第二张卡片默认显示 Skydive 预计可用时长，可切回深度研究。侧边栏新增自定义日期查询、对话标题、响应模式和思考强度统计。重置卡到期前 48 小时开始分级提醒。弹窗与侧边栏可分别设置。详见[更新说明](CHANGELOG.md)。
+
+## 安装 v2.0.1
 
 | 浏览器 | 安装包 | 扩展管理页 |
 | --- | --- | --- |
-| Google Chrome | [下载 Chrome 版](https://github.com/szmina88/ai-usage-extension/releases/download/v2.0.0/ai-usage-extension-chrome-v2.0.0.zip) | `chrome://extensions` |
-| Microsoft Edge | [下载 Edge 版](https://github.com/szmina88/ai-usage-extension/releases/download/v2.0.0/ai-usage-extension-edge-v2.0.0.zip) | `edge://extensions` |
+| Google Chrome | [下载 Chrome 版](https://github.com/szmina88/ai-usage-extension/releases/download/v2.0.1/ai-usage-extension-chrome-v2.0.1.zip) | `chrome://extensions` |
+| Microsoft Edge | [下载 Edge 版](https://github.com/szmina88/ai-usage-extension/releases/download/v2.0.1/ai-usage-extension-edge-v2.0.1.zip) | `edge://extensions` |
 
 解压对应的 ZIP，在扩展管理页开启开发者模式，点击「加载已解压的扩展程序」，选择直接包含 `manifest.json` 的目录。请保留这个目录，浏览器会从这里加载文件。
 
-[查看发布说明](https://github.com/szmina88/ai-usage-extension/releases/tag/v2.0.0) · [下载 SHA-256 校验值](https://github.com/szmina88/ai-usage-extension/releases/download/v2.0.0/SHA256SUMS.txt)
+[查看发布说明](https://github.com/szmina88/ai-usage-extension/releases/tag/v2.0.1) · [下载 SHA-256 校验值](https://github.com/szmina88/ai-usage-extension/releases/download/v2.0.1/SHA256SUMS.txt)
 
-[下载中英文离线手册](https://github.com/szmina88/ai-usage-extension/releases/download/v2.0.0/ai-usage-extension-docs-v2.0.0.zip)。解压后打开 `index.html` 阅读中文，或打开 `en.html` 阅读英文。手册附有可编辑的 Markdown 原文和示意图。
+[下载中英文离线手册](https://github.com/szmina88/ai-usage-extension/releases/download/v2.0.1/ai-usage-extension-docs-v2.0.1.zip)。解压后打开 `index.html` 阅读中文，或打开 `en.html` 阅读英文。手册附有可编辑的 Markdown 原文和示意图。
 
 ## 使用前请了解
 

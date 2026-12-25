@@ -1,10 +1,17 @@
 // Copyright 2026 szmina
 // SPDX-License-Identifier: Apache-2.0
 
+import { isCurrentToken } from '../shared/analyticsDates';
+import { windowTitle } from '../shared/quotaWindow';
+import { modelName } from '../shared/modelName';
+import { ResetReminderCard, SubscriptionCard, useLiveQuota, localStamp } from './LiveQuota';
+import type { UsageTelemetryV1 } from '../shared/telemetryTypes';
+import { parseTier, TIER_LABELS } from '../shared/skydive';
 import React, { useEffect, useState } from 'react';
+import { SkydiveCard } from './SkydiveCard';
 import type { AccountProfileTelemetry } from '../shared/telemetryTypes';
 import {
-  QUOTA_CARD_ORDER,
+  type UsageSettingsV1,
   type QuotaCardId,
   type ResolvedLanguage,
   type ThemePreference,
@@ -44,7 +51,18 @@ export interface QuotaPanelProps {
   lang?: ResolvedLanguage;
   accountProfile?: AccountProfileTelemetry;
   planType?: string;
+  middleCard?: UsageSettingsV1['middleCard'];
+  skydivePlan?: UsageSettingsV1['skydivePlan'];
+  skydivePlanType?: string;
+  inferredTier?: boolean;
   showTokenRow?: boolean;
+  telemetry?: UsageTelemetryV1 | null;
+  showModel?: boolean;
+  showWeekly?: boolean;
+  showMiddle?: boolean;
+  showImage?: boolean;
+  showReset?: boolean;
+  showSubscription?: boolean;
   onSwitchPlatform?: () => void;
   switchPlatformLabel?: string;
   onExportJson?: () => void;
@@ -111,60 +129,17 @@ function getThemeButtonMeta(
   return { label: t('theme.cycleLight'), Icon: SunIcon };
 }
 
-// Percentages based on a fallback are estimates. Only the view uses this
-// denominator. Preserve the original missing limit in storage and exports.
-const DEFAULT_CARD_CAPACITIES: Partial<Record<QuotaCardId, number>> = {
-  'deep-research': 250,
-  'image-generation': 1000,
-};
-
-const FREE_CARD_CAPACITIES: Partial<Record<QuotaCardId, number>> = {
-  'deep-research': 5,
-  'image-generation': 10,
-};
-
-function resolveEffectiveMetricForDisplay(
-  cardId: QuotaCardId,
-  metric: UsageMetric,
-  planType?: string,
-): UsageMetric {
-  if (metric.unit !== 'count' || metric.limit !== undefined) {
-    return metric;
-  }
-  const isFreePlan = planType?.trim().toLowerCase() === 'free';
-  const baseline = isFreePlan
-    ? FREE_CARD_CAPACITIES[cardId]
-    : DEFAULT_CARD_CAPACITIES[cardId];
-  if (!baseline) {
-    return metric;
-  }
-  const rawRemaining = metric.remaining?.trim() ?? '';
-  if (!/^\d+(?:\.\d+)?$/.test(rawRemaining)) {
-    return metric;
-  }
-  const remNum = Number(rawRemaining);
-  if (!Number.isFinite(remNum) || remNum < 0) {
-    return metric;
-  }
-  const effectiveLimit = remNum > baseline ? Math.ceil(remNum) : baseline;
-  return {
-    ...metric,
-    limit: String(effectiveLimit),
-  };
-}
-
 function buildCardDisplay(
   cardId: QuotaCardId,
   metric: UsageMetric | undefined,
   lang: ResolvedLanguage,
   t: Translator,
-  planType?: string,
 ) {
   if (!metric) {
     return {
       status: getQuotaStatus(null, false, false, lang),
       percent: null as number | null,
-      valueDisplay: '—',
+      valueDisplay: '',
       unitDisplay: '',
       showRightPercent: false,
       rightPercentDisplay: '',
@@ -178,15 +153,14 @@ function buildCardDisplay(
     };
   }
 
-  const displayMetric = resolveEffectiveMetricForDisplay(cardId, metric, planType);
-  const percent = calculateRemainingPercent(displayMetric);
-  const rawRemaining = displayMetric.remaining?.trim() ?? '';
+  const percent = calculateRemainingPercent(metric);
+  const rawRemaining = metric.remaining?.trim() ?? '';
   const hasRemainingValue = rawRemaining.length > 0 || percent !== null;
   const remainingIsZero =
     rawRemaining.length > 0 ? isZeroDecimal(rawRemaining) : percent === 0;
   const status = getQuotaStatus(percent, hasRemainingValue, remainingIsZero, lang);
 
-  let valueDisplay = '—';
+  let valueDisplay = '';
   let unitDisplay = '';
   let showRightPercent = false;
 
@@ -196,7 +170,7 @@ function buildCardDisplay(
     } else if (percent !== null) {
       valueDisplay = `${formatDecimalString(String(Number(percent.toFixed(1))))}%`;
     }
-    unitDisplay = valueDisplay === '—' ? '' : t('quota.remainingUnitPercent');
+    unitDisplay = valueDisplay ? t('quota.remainingUnitPercent') : '';
     showRightPercent = false;
   } else if (metric.unit === 'count') {
     if (rawRemaining.length > 0) {
@@ -232,7 +206,7 @@ function buildCardDisplay(
       : 0;
 
   let ariaValueText = status.label;
-  if (valueDisplay !== '—') {
+  if (valueDisplay) {
     ariaValueText =
       metric.unit === 'percent'
         ? t('quota.ariaRemainingValue', {
@@ -272,7 +246,18 @@ export function QuotaPanel({
   lang = 'zh-CN',
   accountProfile,
   planType,
+  middleCard = 'skydive',
+  skydivePlan = 'auto',
+  skydivePlanType = planType,
+  inferredTier = false,
   showTokenRow = true,
+  telemetry,
+  showModel = false,
+  showWeekly = true,
+  showMiddle = true,
+  showImage = true,
+  showReset = true,
+  showSubscription = true,
   onSwitchPlatform,
   switchPlatformLabel,
   onExportJson,
@@ -293,7 +278,35 @@ export function QuotaPanel({
     setAvatarFailed(false);
   }, [accountProfile?.avatarUrl]);
 
-  const metrics = snapshot?.metrics ?? [];
+  const { now, connected } = useLiveQuota(!isPreview && readMeta?.state !== 'signed-out');
+  const metrics = (snapshot?.metrics ?? []).filter(m => isCurrentToken(m, now) && (!m.resetAt || !(Date.parse(m.resetAt) <= now)));
+  const init = telemetry?.conversationInit;
+  const entry = init?.limitsProgress.find(m => m.recognizedId === 'image-generation');
+  const reading = entry && init ? { entry, capturedAt: init.capturedAt } : telemetry?.imageReading;
+  const imageTime = reading?.capturedAt;
+  const previousImage = snapshot?.metrics.find(m => m.id === 'image-generation');
+  const expired = (value?: string) => !!value && Date.parse(value) <= now;
+  const imageExpired = expired(reading?.entry.resetAt ?? previousImage?.resetAt);
+  const imageError = telemetry?.imageError;
+  const imageReason = connected === false ? t('img.connect')
+    : imageError ? (imageError.status ? 'HTTP ' + imageError.status : t('img.failed'))
+    : imageExpired ? t('img.reset') : init && !entry ? t('img.omitted') : t('img.wait');
+  // The telemetry and merged snapshot are delivered separately. Accept a newer
+  // valid reading even if the other channel has not been written yet.
+  if (reading && !imageExpired && (entry || !previousImage || expired(previousImage.resetAt) ||
+      Date.parse(reading.capturedAt) >= Date.parse(snapshot?.capturedAt ?? '') ||
+      previousImage.remaining === undefined)) {
+    const item = reading.entry;
+    const index = metrics.findIndex(m => m.id === 'image-generation');
+    const image: UsageMetric = {
+      id: 'image-generation', period: 'other', unit: 'count', label: t('quota.imageGeneration'),
+      remaining: item.remaining,
+      ...(item.limit ? { limit: item.limit } : {}),
+      ...(item.resetAt ? { resetAt: item.resetAt } : {}),
+    };
+    if (index < 0) metrics.push(image);
+    else metrics[index] = image;
+  }
 
   const weeklyTokenMetric = metrics.find(
     (m) => m.id === 'token-usage' && m.unit === 'tokens' && m.period === 'weekly',
@@ -320,7 +333,8 @@ export function QuotaPanel({
     );
   const themeBtn = getThemeButtonMeta(theme, t);
 
-  const planBadge = formatPlanBadge(planType);
+  const tier = parseTier(skydivePlanType);
+  const planBadge = planType && tier ? (inferredTier ? '≈ ' : '') + TIER_LABELS[tier] : formatPlanBadge(planType);
   const displayNickname = accountProfile?.nickname?.trim() || '';
   const displayEmail = accountProfile?.email?.trim() || '';
   const displayAvatarUrl = !avatarFailed ? accountProfile?.avatarUrl : undefined;
@@ -584,7 +598,7 @@ export function QuotaPanel({
                   data-token-period="weekly"
                   title={`${formatBigIntWithCommas(weeklyTokenCount)} Token`}
                 >
-                  <dt>{t('quota.weeklyTokensUsed')}</dt>
+                  <dt>{t(weeklyTokenMetric?.periodLabel === 'rolling:7' ? 'dash.window7d' : 'quota.weeklyTokensUsed')}</dt>
                   <dd>
                     <strong>{compactTokenCount(weeklyTokenCount, lang)}</strong>
                     <span>Token</span>
@@ -597,7 +611,7 @@ export function QuotaPanel({
                   data-token-period="monthly"
                   title={`${formatBigIntWithCommas(monthlyTokenCount)} Token`}
                 >
-                  <dt>{t('quota.monthlyTokensUsed')}</dt>
+                  <dt>{t(monthlyTokenMetric?.periodLabel === 'rolling:30' ? 'dash.window30d' : 'quota.monthlyTokensUsed')}</dt>
                   <dd>
                     <strong>{compactTokenCount(monthlyTokenCount, lang)}</strong>
                     <span>Token</span>
@@ -629,19 +643,36 @@ export function QuotaPanel({
 
       {renderStatusBanner()}
 
+      {showModel && init?.defaultModel && (
+        <div className="popup-model"><span>{t('live.model')}</span><strong>{modelName(init.defaultModel)}</strong></div>
+      )}
       <div className="cards">
-        {QUOTA_CARD_ORDER.map((cardId) => {
+        {showReset && telemetry && <ResetReminderCard data={telemetry} now={now} t={t} onOpen={onOpenChatGPT} />}
+        {(['weekly-quota', middleCard, 'image-generation'] as const).map((cardId) => {
+          if (cardId === 'weekly-quota' ? !showWeekly :
+              cardId === 'image-generation' ? !showImage : !showMiddle) return null;
+          if (cardId === 'skydive') {
+            return (
+              <SkydiveCard
+                key={cardId}
+                weekly={metrics.find((m) => m.id === 'weekly-quota' && m.period === 'weekly')}
+                planType={skydivePlanType}
+                plan={skydivePlan}
+                onOpenOverview={onOpenChatGPT}
+                lang={lang}
+              />
+            );
+          }
           const spec = cardSpecs[cardId];
           const metric = metrics.find((m) => m.id === cardId);
-          const cardTitle =
-            cardId === 'weekly-quota' && metric?.period === 'monthly'
-              ? t('quota.monthlyQuota')
-              : spec.title;
-          const cardAriaLabel =
-            cardId === 'weekly-quota' && metric?.period === 'monthly'
-              ? t('quota.ariaRemainingPercent', { title: t('quota.monthlyQuota') })
-              : spec.ariaLabel;
-          const display = buildCardDisplay(cardId, metric, lang, t, planType);
+          const imageMissing = cardId === 'image-generation' && metric?.remaining === undefined;
+          const cardTitle = cardId !== 'weekly-quota' ? spec.title
+            : metric?.period === 'monthly' ? t('quota.monthlyQuota')
+            : metric?.period === 'other' && Number(metric.periodLabel) > 0
+              ? windowTitle(Number(metric.periodLabel), t) : spec.title;
+          const cardAriaLabel = cardId === 'weekly-quota'
+            ? t('quota.ariaRemainingPercent', { title: cardTitle }) : spec.ariaLabel;
+          const display = buildCardDisplay(cardId, metric, lang, t);
           const CardIcon = spec.Icon;
           const resetLabelText = t('common.resetTime');
 
@@ -659,10 +690,24 @@ export function QuotaPanel({
                   </span>
                   <h3>{cardTitle}</h3>
                 </div>
-                <span className="state">{display.status.label}</span>
+                {imageMissing ? <span className="state">{t('common.pendingUpdate')}</span>
+                  : cardId === 'image-generation' && metric && imageTime ? (
+                  <span className="state" title={localStamp(imageTime)}>
+                    {!entry || imageError || now - Date.parse(imageTime) > 120000 ? t('common.pendingUpdate') : t('common.updated')}
+                    {' '}{localStamp(imageTime).slice(11)}
+                  </span>
+                ) : <span className="state">{display.status.label}</span>}
               </div>
 
-              <div className="measure">
+              {imageMissing ? (
+                <div className="image-recovery" role="status">
+                  <span>{imageReason}</span>
+                  <a className="sky-overview-link" href="https://chatgpt.com/" target="_blank" rel="noreferrer">
+                    {t('img.open')}
+                  </a>
+                </div>
+              ) : <>
+              {(display.valueDisplay || display.showRightPercent) && <div className="measure">
                 <div className="measure-primary">
                   <strong className="value">{display.valueDisplay}</strong>
                   {display.unitDisplay ? (
@@ -672,9 +717,9 @@ export function QuotaPanel({
                 {display.showRightPercent ? (
                   <span className="percent">{display.rightPercentDisplay}</span>
                 ) : null}
-              </div>
+              </div>}
 
-              <div
+              {display.percent !== null && <div
                 className="track"
                 role="progressbar"
                 aria-label={cardAriaLabel}
@@ -689,7 +734,7 @@ export function QuotaPanel({
                   className="fill"
                   style={{ width: `${display.fillWidth}%` }}
                 />
-              </div>
+              </div>}
 
               <div className="meta">
                 <span>{resetLabelText}</span>
@@ -701,9 +746,11 @@ export function QuotaPanel({
                   <span className="meta-value">{display.resetInfo.display}</span>
                 )}
               </div>
+              </>}
             </section>
           );
         })}
+        {showSubscription && telemetry && <SubscriptionCard data={telemetry} t={t} onOpen={onOpenChatGPT} />}
       </div>
     </div>
   );

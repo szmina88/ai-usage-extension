@@ -1,11 +1,7 @@
 // Copyright 2026 szmina
 // SPDX-License-Identifier: Apache-2.0
 
-/**
- * The worker coordinates two independent lifetimes. SnapshotManager owns persisted
- * usage. This module owns short-lived requests, timers and the tab it creates.
- * A worker restart can discard these handles while leaving earlier snapshots intact.
- */
+import { resetReminder, ALERT_COLORS } from '../src/shared/resetReminder';
 import { defineBackground } from 'wxt/utils/define-background';
 import {
   parseGeminiExecuteQueryResponse,
@@ -17,7 +13,7 @@ import {
   isAuthorizedGeminiSender,
   SnapshotManager,
 } from '../src/background/snapshotManager';
-import { getStoredSettings } from '../src/shared/storage';
+import { getStoredSettings, getStoredTelemetry, getStoredReadMeta } from '../src/shared/storage';
 import { STORAGE_KEYS } from '../src/shared/types';
 
 const GEMINI_USAGE_URL = 'https://gemini.google.com/usage';
@@ -78,8 +74,6 @@ export default defineBackground(() => {
       clearHarvestTimers();
       return;
     }
-    // A timer from an earlier refresh can run after a new tab has been opened.
-    // Only close the tab for which this callback was scheduled.
     if (expectedTabId !== undefined && activeHarvestTabId !== expectedTabId) {
       return;
     }
@@ -301,6 +295,27 @@ export default defineBackground(() => {
         closeHarvestTab();
       }
     });
+  }
+
+  // Wake only at the next warning threshold, never poll in the service worker.
+  if (chrome.alarms && chrome.action) {
+    const name = 'reset-credit-expiry';
+    let queue = Promise.resolve();
+    const update = () => {
+      queue = queue.then(async () => {
+        const [data, meta] = await Promise.all([getStoredTelemetry(), getStoredReadMeta()]);
+        const { level, next } = resetReminder(meta?.state === 'signed-out' ? null : data, Date.now());
+        await chrome.action.setBadgeText({ text: ['', '48h', '24h', '6h', '1h'][level] ?? '' });
+        if (level) await chrome.action.setBadgeBackgroundColor({ color: ALERT_COLORS[level]! });
+        if (next) await chrome.alarms.create(name, { when: next });
+        else await chrome.alarms.clear(name);
+      }).catch(() => {});
+    };
+    chrome.alarms.onAlarm.addListener(a => { if (a.name === name) update(); });
+    chrome.storage.onChanged.addListener((changes, area) => {
+      if (area === 'local' && (changes[STORAGE_KEYS.TELEMETRY] || changes[STORAGE_KEYS.READ_META])) update();
+    });
+    update();
   }
 
   // Restore snapshot and read metadata immediately when the Service Worker wakes

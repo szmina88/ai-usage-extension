@@ -167,6 +167,9 @@ export function validateUsageMetric(metric: unknown): UsageMetric | null {
     normalized.resetLabel = resetLabel.trim();
   }
 
+  if (id === 'token-usage' && typeof metric.observedAt === 'string' && Number.isFinite(Date.parse(metric.observedAt))) {
+    normalized.observedAt = new Date(metric.observedAt).toISOString();
+  }
   return normalized;
 }
 
@@ -259,7 +262,6 @@ export function buildPreviewSnapshot(preview: UsagePreviewStateV1): UsageSnapsho
       period: 'other',
       unit: 'count',
       remaining: deepResearchRemaining,
-      resetAt: '2027-01-03T09:56:00+08:00',
     };
     const deepResearchLimit = preview.deepResearchLimit.trim();
     if (deepResearchLimit !== '' && isPositiveDecimalString(deepResearchLimit)) {
@@ -276,7 +278,6 @@ export function buildPreviewSnapshot(preview: UsagePreviewStateV1): UsageSnapsho
       period: 'other',
       unit: 'count',
       remaining: imageGenRemaining,
-      resetAt: '2026-12-05T09:56:00+08:00',
     };
     const imageGenLimit = preview.imageGenLimit.trim();
     if (imageGenLimit !== '' && isPositiveDecimalString(imageGenLimit)) {

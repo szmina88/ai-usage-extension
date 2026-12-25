@@ -8,16 +8,16 @@
 
 ## 选择安装文件
 
-在 [v2.0.0 发布页](https://github.com/szmina88/ai-usage-extension/releases/tag/v2.0.0) 的 Assets 区域下载对应的文件。GitHub 自动提供的 Source code 压缩包需要先构建，无法直接加载。
+在 [v2.0.1 发布页](https://github.com/szmina88/ai-usage-extension/releases/tag/v2.0.1) 的 Assets 区域下载对应的文件。GitHub 自动提供的 Source code 压缩包需要先构建，无法直接加载。
 
 | 浏览器 | 文件名 | 管理地址 |
 | --- | --- | --- |
-| Chrome | `ai-usage-extension-chrome-v2.0.0.zip` | `chrome://extensions` |
-| Edge | `ai-usage-extension-edge-v2.0.0.zip` | `edge://extensions` |
+| Chrome | `ai-usage-extension-chrome-v2.0.1.zip` | `chrome://extensions` |
+| Edge | `ai-usage-extension-edge-v2.0.1.zip` | `edge://extensions` |
 
 1. 将 ZIP 解压到准备长期保留的文件夹。打开该文件夹，应能看到 `manifest.json`、`popup.html` 和 `background.js`。
 2. 把表格中的管理地址粘贴到对应浏览器的地址栏并打开。开启开发者模式，选择「加载已解压的扩展程序」或「加载解压缩的扩展」。
-3. 选中包含 `manifest.json` 的那一级文件夹。确认列表中出现「AI 用量统计」和版本号 2.0.0。
+3. 选中包含 `manifest.json` 的那一级文件夹。确认列表中出现「AI 用量统计」和版本号 2.0.1。
 4. 在工具栏的扩展菜单中固定图标。点击图标打开弹窗，齿轮按钮进入设置，侧边栏按钮打开详细统计。
 
 如果设备由单位管理且禁止加载扩展，请联系管理员。浏览器安装说明见 [Chrome 文档](https://developer.chrome.com/docs/extensions/get-started/tutorial/hello-world)和 [Edge 文档](https://learn.microsoft.com/en-us/microsoft-edge/extensions/getting-started/extension-sideloading)。
@@ -26,9 +26,10 @@
 
 - **额度条显示剩余比例。** 左图的 72% 表示还剩 72%。右图的 64% 和 36% 分别表示剩余和已用。五小时额度和每周额度分别计算。
 - **Token 行显示已用量。** 只有来源提供对应统计时才显示。侧边栏保留完整数值。周、月标签可能对应最近若干天的滚动统计，不能据此推断账单周期。
-- **部分百分比是估算值。** 深度研究或图像生成只有剩余次数时，界面会用预设总量估算比例。预设值仅用于显示，不会写入原始记录。请以服务提供方显示的剩余次数和重置时间为准。
-- **零值与空白有不同含义。** 显示 0 表示读到了零。显示横线或「暂无数据」表示当前没有可用值。Google One 点数余额与 Gemini 的使用比例分别显示。
+- **Skydive 显示预计时长。** 按共享周额度折算，还可能受 5 小时额度限制。可在设置中指定套餐或切回深度研究。图像生成没有总量时只显示返回的剩余次数。
+- **真实零值会显示。** 初始化时缺失的额度数值留空。Google One 点数余额单独显示。
 - **留意时间标记。** 可以确定时区的 ChatGPT 重置时间按北京时间显示。来源只提供时刻或相对时间时，扩展可能保留原有文字。
+- **自定义日期。** 将已登录的 ChatGPT 标签页切到前台，打开侧边栏的使用统计，选择自定义日期并查询。起止两天均计入。对话明细使用最近一次收到的记录。
 
 ## 设置和导出
 

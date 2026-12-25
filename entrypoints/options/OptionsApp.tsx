@@ -1,6 +1,7 @@
 // Copyright 2026 szmina
 // SPDX-License-Identifier: Apache-2.0
 
+import { OVERVIEW_URL, TIER_LABELS } from '../../src/shared/skydive';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { ThemeToggle } from '../../src/components/ThemeToggle';
 import { TrashIcon } from '../../src/components/Icons';
@@ -15,6 +16,8 @@ import {
 } from '../../src/shared/i18n';
 import {
   DEFAULT_SETTINGS,
+  SKYDIVE_PLANS,
+  type SkydivePlan,
   type LanguagePreference,
   type UsageFeatureToggles,
   type UsageReadState,
@@ -46,34 +49,6 @@ const POPUP_TOGGLES: readonly ToggleItemConfig[] = [
     key: 'enableJsonExport',
     titleKey: 'options.toggle.enableJsonExport.title',
     descKey: 'options.toggle.enableJsonExport.desc',
-  },
-];
-
-const SIDEPANEL_TOGGLES: readonly ToggleItemConfig[] = [
-  {
-    key: 'showSidePanelQuickLinks',
-    titleKey: 'options.toggle.showSidePanelQuickLinks.title',
-    descKey: 'options.toggle.showSidePanelQuickLinks.desc',
-  },
-  {
-    key: 'showSidePanelRealtimeAndCredits',
-    titleKey: 'options.toggle.showSidePanelRealtimeAndCredits.title',
-    descKey: 'options.toggle.showSidePanelRealtimeAndCredits.desc',
-  },
-  {
-    key: 'showSidePanelStorage',
-    titleKey: 'options.toggle.showSidePanelStorage.title',
-    descKey: 'options.toggle.showSidePanelStorage.desc',
-  },
-  {
-    key: 'showSidePanelAnalytics',
-    titleKey: 'options.toggle.showSidePanelAnalytics.title',
-    descKey: 'options.toggle.showSidePanelAnalytics.desc',
-  },
-  {
-    key: 'showSidePanelTokenSummary',
-    titleKey: 'options.toggle.showSidePanelTokenSummary.title',
-    descKey: 'options.toggle.showSidePanelTokenSummary.desc',
   },
 ];
 
@@ -152,6 +127,7 @@ function NeoSwitchRow({
 export function OptionsApp() {
   const {
     realSnapshot,
+    detectedPlan,
     readMeta,
     geminiSnapshot,
     settings,
@@ -164,6 +140,9 @@ export function OptionsApp() {
     clearGeminiData,
   } = useExtensionState();
 
+  const autoLabel = detectedPlan
+    ? t('sky.auto') + ' · ' + TIER_LABELS[detectedPlan.tier]
+    : t('sky.auto');
   const [draftLanguage, setDraftLanguage] = useState<LanguagePreference>(settings.language);
   const [languageSavedFlag, setLanguageSavedFlag] = useState(false);
   const [clearNotice, setClearNotice] = useState('');
@@ -201,42 +180,40 @@ export function OptionsApp() {
     window.setTimeout(() => setClearNotice(''), 3000);
   }, [clearGeminiData, t]);
 
-  const handleResetAllToggles = useCallback(() => {
-    void updateSettings({
-      showPopupAccount: DEFAULT_SETTINGS.showPopupAccount,
-      showPopupTokenRow: DEFAULT_SETTINGS.showPopupTokenRow,
-      showPopupTelemetryStrip: DEFAULT_SETTINGS.showPopupTelemetryStrip,
-      enableJsonExport: DEFAULT_SETTINGS.enableJsonExport,
-      showSidePanelQuickLinks: DEFAULT_SETTINGS.showSidePanelQuickLinks,
-      showSidePanelRealtimeAndCredits: DEFAULT_SETTINGS.showSidePanelRealtimeAndCredits,
-      showSidePanelStorage: DEFAULT_SETTINGS.showSidePanelStorage,
-      showSidePanelAnalytics: DEFAULT_SETTINGS.showSidePanelAnalytics,
-      showSidePanelTokenSummary: DEFAULT_SETTINGS.showSidePanelTokenSummary,
-      enableGeminiStats: DEFAULT_SETTINGS.enableGeminiStats,
-      showPlatformSwitchButton: DEFAULT_SETTINGS.showPlatformSwitchButton,
-      autoSwitchPlatform: DEFAULT_SETTINGS.autoSwitchPlatform,
-      showGeminiFiveHour: DEFAULT_SETTINGS.showGeminiFiveHour,
-      showGeminiWeekly: DEFAULT_SETTINGS.showGeminiWeekly,
-      showGeminiAiCredits: DEFAULT_SETTINGS.showGeminiAiCredits,
-    });
-  }, [updateSettings]);
+  const defaults = Object.keys(DEFAULT_SETTINGS).filter(key =>
+    typeof DEFAULT_SETTINGS[key as keyof typeof DEFAULT_SETTINGS] === 'boolean') as (keyof UsageFeatureToggles)[];
+  const restoreButton = (prefix: 'showPopup' | 'showSidePanel') => {
+    const keys = defaults.filter(key => key.startsWith(prefix) && !settings[key]);
+    return keys.length ? <button type="button" className="btn"
+      onClick={() => void updateSettings(Object.fromEntries(keys.map(key => [key, true])))}>
+      {t('action.restoreAllToggles')}
+    </button> : null;
+  };
 
-  const hasDisabledToggle =
-    !settings.showPopupAccount ||
-    !settings.showPopupTokenRow ||
-    !settings.showPopupTelemetryStrip ||
-    !settings.enableJsonExport ||
-    !settings.showSidePanelQuickLinks ||
-    !settings.showSidePanelRealtimeAndCredits ||
-    !settings.showSidePanelStorage ||
-    !settings.showSidePanelAnalytics ||
-    !settings.showSidePanelTokenSummary ||
-    !settings.enableGeminiStats ||
-    !settings.showPlatformSwitchButton ||
-    !settings.autoSwitchPlatform ||
-    !settings.showGeminiFiveHour ||
-    !settings.showGeminiWeekly ||
-    !settings.showGeminiAiCredits;
+  const middle = settings.middleCard === 'skydive' ? 'Skydive' : t('quota.deepResearch');
+  const group = (title: string, items: [keyof UsageFeatureToggles, string][],
+    master?: keyof UsageFeatureToggles) => {
+    const enabled = !master || settings[master];
+    const toggle = (key: keyof UsageFeatureToggles, name: string, disabled = false) =>
+      <button type="button" key={key} id={'toggle-'+key} role="switch" aria-label={name}
+        aria-checked={settings[key]} disabled={disabled}
+        className="module-toggle" onClick={()=>void updateSettings({[key]: !settings[key]})}>
+        <span>{name}</span><span aria-hidden="true" className={'neo-switch' + (settings[key]?' is-on':'')}>
+          <span className="neo-switch-thumb"/>
+        </span>
+      </button>;
+    return <section className="module-group" aria-label={title}>
+      <div className="module-heading">
+        {master ? toggle(master,title) : <strong>{title}</strong>}
+        <span className="module-count">{enabled ? items.filter(([k])=>settings[k] &&
+          (k !== 'showSidePanelTitles' || settings.showSidePanelChatList)).length : 0} / {items.length}</span>
+      </div>
+      <div className="module-grid">
+        {items.map(([key,label])=>toggle(key,label,!enabled ||
+          (key === 'showSidePanelTitles' && !settings.showSidePanelChatList)))}
+      </div>
+    </section>;
+  };
 
   const stateKey: UsageReadState =
     readMeta?.state ?? (realSnapshot ? 'ready' : 'waiting-for-usage');
@@ -281,36 +258,27 @@ export function OptionsApp() {
             </div>
 
             <div className="lang-control-group">
-              <div className="glass-select-wrap">
-                <select
-                  id="select-language"
-                  className="glass-select"
-                  aria-label={t('lang.selectAria')}
-                  value={draftLanguage}
-                  onChange={(e) => {
-                    setDraftLanguage(e.target.value as LanguagePreference);
-                    setLanguageSavedFlag(false);
-                  }}
-                >
-                  <option value="system">
-                    {t('lang.systemOption', {
-                      current: LANGUAGE_NATIVE_LABELS[systemDetectedLang],
-                    })}
+              <select
+                id="select-language"
+                className="glass-select"
+                aria-label={t('lang.selectAria')}
+                value={draftLanguage}
+                onChange={(e) => {
+                  setDraftLanguage(e.target.value as LanguagePreference);
+                  setLanguageSavedFlag(false);
+                }}
+              >
+                <option value="system">
+                  {t('lang.systemOption', {
+                    current: LANGUAGE_NATIVE_LABELS[systemDetectedLang],
+                  })}
+                </option>
+                {SUPPORTED_LANGUAGES.map((code) => (
+                  <option key={code} value={code}>
+                    {LANGUAGE_NATIVE_LABELS[code]}
                   </option>
-                  {SUPPORTED_LANGUAGES.map((code) => (
-                    <option key={code} value={code}>
-                      {LANGUAGE_NATIVE_LABELS[code]}
-                    </option>
-                  ))}
-                </select>
-                <svg
-                  className="glass-select-chevron"
-                  viewBox="0 0 20 20"
-                  aria-hidden="true"
-                >
-                  <path d="M5.5 7.5L10 12l4.5-4.5" />
-                </svg>
-              </div>
+                ))}
+              </select>
 
               <button
                 type="button"
@@ -352,18 +320,56 @@ export function OptionsApp() {
               <h2 id="section-popup-toggles">{t('options.popupTitle')}</h2>
               <p className="options-section-desc">{t('options.popupDesc')}</p>
             </div>
-            {hasDisabledToggle ? (
-              <button
-                type="button"
-                className="btn"
-                onClick={handleResetAllToggles}
-              >
-                {t('action.restoreAllToggles')}
-              </button>
-            ) : null}
+            {restoreButton('showPopup')}
           </div>
 
           <div className="neo-setting-list">
+            <div className="neo-setting-row quota-choice">
+              <label className="neo-setting-title" htmlFor="middle-card">{t('sky.middle')}</label>
+              <select id="middle-card" className="glass-select" value={settings.middleCard}
+                onChange={(e) => void updateSettings({
+                  middleCard: e.target.value === 'deep-research' ? 'deep-research' : 'skydive',
+                })}>
+                <option value="skydive">Skydive</option>
+                <option value="deep-research">{t('quota.deepResearch')}</option>
+              </select>
+            </div>
+            {settings.middleCard === 'skydive' && (
+              <div className="neo-setting-row quota-choice">
+                <div className="neo-setting-text">
+                  <label className="neo-setting-title" htmlFor="skydive-plan">{t('sky.plan')}</label>
+                  <span className="neo-setting-desc">{t('sky.note')}</span>
+                  {settings.skydivePlan === 'auto' && (
+                    <div className="sky-plan-status" role="status">
+                      {detectedPlan
+                        ? t(detectedPlan.source === 'overview' ? 'sky.overview'
+                          : detectedPlan.source === 'inferred' ? 'sky.inferred'
+                          : detectedPlan.source === 'api' ? 'sky.api' : 'sky.cache')
+                        : t('sky.unknown')}
+                      {detectedPlan?.source !== 'overview' && (
+                        <a className="sky-overview-link" href={OVERVIEW_URL} target="_blank" rel="noreferrer">
+                          {t('dash.openOverviewBtn')}
+                        </a>
+                      )}
+                    </div>
+                  )}
+                </div>
+                <select id="skydive-plan" className="glass-select" value={settings.skydivePlan}
+                  onChange={(e) => void updateSettings({ skydivePlan: e.target.value as SkydivePlan })}>
+                  {SKYDIVE_PLANS.map((plan) => (
+                    <option key={plan} value={plan}>
+                      {plan === 'auto' ? autoLabel : plan === 'pro500-fastest'
+                        ? 'Pro 500 · Fastest' : TIER_LABELS[plan]}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+            {group(t('options.cards'), [
+              ['showPopupModel',t('live.model')], ['showPopupWeekly',t('quota.weeklyQuota')],
+              ['showPopupMiddle',middle], ['showPopupImage',t('quota.imageGeneration')],
+              ['showPopupReset',t('live.card')], ['showPopupSubscription',t('live.sub')],
+            ])}
             {POPUP_TOGGLES.map((item) => (
               <NeoSwitchRow
                 key={item.key}
@@ -386,21 +392,35 @@ export function OptionsApp() {
               <h2 id="section-sidepanel-toggles">{t('options.sidepanelTitle')}</h2>
               <p className="options-section-desc">{t('options.sidepanelDesc')}</p>
             </div>
+            {restoreButton('showSidePanel')}
           </div>
 
           <div className="neo-setting-list">
-            {SIDEPANEL_TOGGLES.map((item) => (
-              <NeoSwitchRow
-                key={item.key}
-                id={`toggle-${item.key}`}
-                title={t(item.titleKey)}
-                description={t(item.descKey)}
-                checked={settings[item.key]}
-                onChange={(checked) => {
-                  void updateSettings({ [item.key]: checked });
-                }}
-              />
-            ))}
+            {group(t('modules.overview'), [
+              ['showSidePanelAccount',t('options.toggle.showPopupAccount.title')],
+              ['showSidePanelTokenRow',t('options.toggle.showPopupTokenRow.title')],
+              ['showSidePanelWeekly',t('quota.weeklyQuota')], ['showSidePanelMiddle',middle],
+              ['showSidePanelImage',t('quota.imageGeneration')], ['showSidePanelReset',t('live.card')],
+              ['showSidePanelSubscription',t('live.sub')], ['showSidePanelModel',t('live.model')],
+            ])}
+            {group(t('modules.details'), [
+              ['showSidePanelQuickLinks',t('dash.quickLinksTitle')], ['showSidePanelOffers',t('dash.ep.credit-offers')],
+              ['showSidePanelResetHistory',t('dash.ep.reset-history')], ['showSidePanelStorage',t('dash.storageTitle')],
+              ['showSidePanelHistory',t('dash.historyTitle')], ['showSidePanelTokenSummary',t('side.exactTokenTitle')],
+            ])}
+            {group(t('dash.realtimeTitle'), [
+              ['showSidePanelLimits',t('dash.currentQuotaSub')], ['showSidePanelCredits',t('dash.creditsAndCards')],
+              ['showSidePanelCreditEvents',t('dash.creditRecordsTitle')],
+            ],'showSidePanelRealtimeAndCredits')}
+            {group(t('range.title'), [
+              ['showSidePanelSeven',t('dash.window7d')], ['showSidePanelThirty',t('dash.window30d')],
+              ['showSidePanelCustom',t('modules.custom')], ['showSidePanelWorkspace',t('dash.turnsAndTokensTitle')],
+              ['showSidePanelBreakdown',t('dash.breakdownTitle')], ['showSidePanelTools',t('dash.pluginsSkillsTitle')],
+            ],'showSidePanelAnalytics')}
+            {group(t('insight.title'), [
+              ['showSidePanelSpeed',t('insight.speed')+' · Fast'], ['showSidePanelEffort',t('insight.effort')],
+              ['showSidePanelChatList',t('dash.threadsTitle')], ['showSidePanelTitles',t('modules.titles')],
+            ],'showSidePanelChats')}
           </div>
         </section>
 

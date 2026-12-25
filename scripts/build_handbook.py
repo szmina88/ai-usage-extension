@@ -57,14 +57,28 @@ def chapter(page, key, title, lang, number):
     raw = (ROOT / page).read_text(encoding="utf-8")
     body = markdown(raw, extensions=["tables", "fenced_code", "sane_lists"])
     tree = ET.fromstring(f'<section id="{key}">{body}</section>')
-    if key in SHARED:
+    if key == "changes":
+        tree[0].text = title
+        keep = [tree[0]]
+        language = "zh-CN"
+        for node in list(tree)[1:]:
+            if node.tag == "h2":
+                language = "zh-CN"
+                keep.append(node)
+                continue
+            if node.tag == "h3" and node.text in ("Changes in 2.0.1", "First public release"):
+                language = "en"
+            if language == lang:
+                keep.append(node)
+        tree[:] = keep
+    elif key in SHARED:
         tree[0].text = title
         # These files have a Chinese section followed by its English translation.
-        first_en = {"changes": "First public release", "security": "Report a security concern",
+        first_en = {"security": "Report a security concern",
                     "contribute": "Report a problem"}[key]
         split = next(i for i, item in enumerate(tree)
                      if item.tag in ("h2", "h3") and item.text == first_en)
-        first = 2 if key == "changes" else 1
+        first = 1
         tree[:] = tree[:first] + (tree[first:split] if lang == "zh-CN" else tree[split:])
     elif tree[1].tag == "p" and tree[1].find("a") is not None:
         tree.remove(tree[1])  # The sidebar provides the language and chapter links.

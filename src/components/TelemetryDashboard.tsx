@@ -1,7 +1,15 @@
 // Copyright 2026 szmina
 // SPDX-License-Identifier: Apache-2.0
 
-import React, { useEffect, useMemo, useState } from 'react';
+import { RangeCalendar } from './RangeCalendar';
+import { RANGE_REQUEST, customWindow, type RangeResult } from '../shared/customAnalytics';
+import { analyticsDates } from '../shared/analyticsDates';
+import { windowPeriod, windowTitle } from '../shared/quotaWindow';
+import { resetReminder } from '../shared/resetReminder';
+import { useQuotaClock } from '../hooks/useQuotaClock';
+import { cleanThreadTitle } from '../shared/threadTitle';
+import { modelName } from '../shared/modelName';
+import React, { useMemo, useState } from 'react';
 import {
   compactTokenCount,
   formatBigIntWithCommas,
@@ -17,10 +25,8 @@ import type {
   DailySkillMetricsWindow,
   DailyUsageBreakdownWindow,
   DailyWorkspaceUsageWindow,
-  DateWindowKey,
   EndpointHttpStatusInfo,
   PlanLimitHistoryTelemetry,
-  QueryWindowMeta,
   ResetCreditsDetailTelemetry,
   SharedRateLimitWindow,
   StorageUsageTelemetry,
@@ -41,7 +47,10 @@ export interface TelemetryDashboardVisibility {
   analytics?: boolean;
 }
 
+type PanelSettings = Partial<import('../shared/types').UsageFeatureToggles>;
+
 export interface TelemetryDashboardProps {
+  settings?: PanelSettings;
   telemetry: UsageTelemetryV1 | null;
   lang?: ResolvedLanguage;
   onOpenUrl?: (url: string) => void;
@@ -246,138 +255,6 @@ function computeBytesPercent(usedStr: string, allowedStr: string): number {
   return Math.min(100, Math.max(0, Number(scaled) / 100));
 }
 
-function inferWindowDays(windowMeta: QueryWindowMeta): number | undefined {
-  if (typeof windowMeta.days === 'number' && Number.isFinite(windowMeta.days) && windowMeta.days > 0) {
-    return Math.round(windowMeta.days);
-  }
-  if (windowMeta.startDate && windowMeta.endDate) {
-    const startMs = Date.parse(`${windowMeta.startDate}T00:00:00Z`);
-    const endMs = Date.parse(`${windowMeta.endDate}T00:00:00Z`);
-    if (Number.isFinite(startMs) && Number.isFinite(endMs) && endMs >= startMs) {
-      return Math.round((endMs - startMs) / 86_400_000) + 1;
-    }
-  }
-  return undefined;
-}
-
-interface WindowTabOption {
-  windowKey: DateWindowKey;
-  days?: number;
-  label: string;
-  rangeLabel: string;
-  latestCapturedAt: string;
-  priority: number;
-}
-
-function buildWindowTabs(telemetry: UsageTelemetryV1 | null, t: Translator): WindowTabOption[] {
-  if (!telemetry) {
-    return [];
-  }
-
-  const byKey = new Map<
-    DateWindowKey,
-    { window: QueryWindowMeta; latestCapturedAt: string }
-  >();
-
-  const ingest = (
-    records: Record<DateWindowKey, { window: QueryWindowMeta; capturedAt: string }>,
-  ) => {
-    for (const [key, entry] of Object.entries(records)) {
-      const existing = byKey.get(key);
-      if (!existing) {
-        byKey.set(key, { window: entry.window, latestCapturedAt: entry.capturedAt });
-      } else {
-        const curTs = Date.parse(existing.latestCapturedAt);
-        const nextTs = Date.parse(entry.capturedAt);
-        if (Number.isFinite(nextTs) && (!Number.isFinite(curTs) || nextTs > curTs)) {
-          existing.latestCapturedAt = entry.capturedAt;
-        }
-      }
-    }
-  };
-
-  ingest(telemetry.workspaceUsageWindows);
-  ingest(telemetry.usageBreakdownWindows);
-  ingest(telemetry.pluginMetricsWindows);
-  ingest(telemetry.skillMetricsWindows);
-
-  const options: WindowTabOption[] = [];
-  for (const [windowKey, item] of byKey.entries()) {
-    const days = inferWindowDays(item.window);
-    const priority = days === 7 ? 0 : days === 30 ? 1 : 2;
-    const baseLabel =
-      days === 7
-        ? t('dash.window7d')
-        : days === 30
-          ? t('dash.window30d')
-          : days
-            ? t('dash.windowNd', { days })
-            : windowKey;
-    const rangeLabel =
-      item.window.startDate && item.window.endDate
-        ? `${item.window.startDate} ~ ${item.window.endDate}`
-        : windowKey;
-    options.push({
-      windowKey,
-      days,
-      label: baseLabel,
-      rangeLabel,
-      latestCapturedAt: item.latestCapturedAt,
-      priority,
-    });
-  }
-
-  // Sort prioritizing 7d, 30d, then newest capturedAt
-  options.sort((a, b) => {
-    if (a.priority !== b.priority) {
-      return a.priority - b.priority;
-    }
-    const tsA = Date.parse(a.latestCapturedAt);
-    const tsB = Date.parse(b.latestCapturedAt);
-    if (Number.isFinite(tsA) && Number.isFinite(tsB) && tsA !== tsB) {
-      return tsB - tsA;
-    }
-    return b.windowKey.localeCompare(a.windowKey);
-  });
-
-  // Disambiguate duplicate day labels (e.g., two different 7-day windows)
-  const labelCounts = new Map<string, number>();
-  for (const opt of options) {
-    labelCounts.set(opt.label, (labelCounts.get(opt.label) ?? 0) + 1);
-  }
-  for (const opt of options) {
-    if ((labelCounts.get(opt.label) ?? 0) > 1) {
-      const shortRange = opt.windowKey.replace(/\d{4}-/g, '').replace('..', '~');
-      opt.label = `${opt.label} (${shortRange})`;
-    }
-  }
-
-  return options;
-}
-
-function pickWindowEntry<T extends { window: QueryWindowMeta; capturedAt: string }>(
-  record: Record<DateWindowKey, T>,
-  selectedKey: DateWindowKey | null,
-  selectedDays: number | undefined,
-): T | undefined {
-  if (selectedKey && record[selectedKey]) {
-    return record[selectedKey];
-  }
-  const entries = Object.values(record);
-  if (entries.length === 0) {
-    return undefined;
-  }
-  if (selectedDays !== undefined) {
-    const matchingDays = entries
-      .filter((entry) => inferWindowDays(entry.window) === selectedDays)
-      .sort((a, b) => Date.parse(b.capturedAt) - Date.parse(a.capturedAt));
-    if (matchingDays[0]) {
-      return matchingDays[0];
-    }
-  }
-  return undefined;
-}
-
 function defaultOpenUrl(url: string): void {
   if (typeof chrome !== 'undefined' && chrome.tabs?.create) {
     void chrome.tabs.create({ url });
@@ -392,7 +269,7 @@ function renderHttpStatusNotice(
   t: Translator,
 ) {
   let message = t('dash.httpGeneric');
-  let badgeText = t('dash.httpBadge', { status: error.status });
+  let badgeText = error.status ? t('dash.httpBadge', { status: error.status }) : t('img.failed');
 
   if (error.status === 401 || error.kind === 'unauthorized') {
     message = t('dash.http401');
@@ -458,6 +335,7 @@ function WindowRateRow({
 }
 
 function SectionRealtimeCredits({
+  settings,
   whamUsage,
   resetCreditsDetail,
   creditUsageEvents,
@@ -465,6 +343,7 @@ function SectionRealtimeCredits({
   t,
   onOpenOverview,
 }: {
+  settings: PanelSettings;
   whamUsage?: WhamUsageTelemetry;
   resetCreditsDetail?: ResetCreditsDetailTelemetry;
   creditUsageEvents?: UsageTelemetryV1['creditUsageEvents'];
@@ -473,12 +352,15 @@ function SectionRealtimeCredits({
   onOpenOverview: () => void;
 }) {
   const [showAllEvents, setShowAllEvents] = useState(false);
-  const hasAny = Boolean(whamUsage || resetCreditsDetail || creditUsageEvents);
+  const hasAny = Boolean(
+    (settings.showSidePanelLimits !== false && whamUsage) ||
+    (settings.showSidePanelCredits !== false && (whamUsage || resetCreditsDetail)) ||
+    (settings.showSidePanelCreditEvents !== false && creditUsageEvents)
+  );
   const surfaceLabels = getSurfaceLabelMap(t);
 
-  const inventoryCount =
-    resetCreditsDetail?.availableCount ?? whamUsage?.resetCreditsSummary.availableCount ?? null;
-  const applicableCount = whamUsage?.resetCreditsSummary.applicableAvailableCount ?? null;
+  const now = useQuotaClock();
+  const {count: inventoryCount, applicable: applicableCount} = resetReminder({whamUsage,resetCreditsDetail},now);
 
   const events = creditUsageEvents?.events ?? [];
   const visibleEvents = showAllEvents ? events : events.slice(0, 6);
@@ -510,7 +392,7 @@ function SectionRealtimeCredits({
         </div>
       ) : (
         <div className="telemetry-stack">
-          {whamUsage ? (
+          {settings.showSidePanelLimits !== false && whamUsage ? (
             <div className="telemetry-subcard">
               <div className="telemetry-subcard-title">
                 <span>{t('dash.currentQuotaSub')}</span>
@@ -519,25 +401,20 @@ function SectionRealtimeCredits({
                 </span>
               </div>
               <div className="telemetry-kv-list">
-                <WindowRateRow
-                  title={
-                    whamUsage.rateLimit.primaryWindow &&
-                    whamUsage.rateLimit.primaryWindow.limitWindowSeconds >= 2_419_200
-                      ? t('dash.monthlyShared')
-                      : t('dash.weeklyShared')
-                  }
-                  win={whamUsage.rateLimit.primaryWindow}
-                  emptyText={t('common.noData')}
-                  lang={lang}
-                  t={t}
-                />
-                <WindowRateRow
-                  title={t('dash.fiveHourWindow')}
-                  win={whamUsage.rateLimit.secondaryWindow}
-                  emptyText={t('common.noData')}
-                  lang={lang}
-                  t={t}
-                />
+                {[whamUsage.rateLimit.primaryWindow, whamUsage.rateLimit.secondaryWindow]
+                  .filter((win): win is SharedRateLimitWindow => !!win)
+                  .sort((a,b) => b.limitWindowSeconds - a.limitWindowSeconds)
+                  .map(win => {
+                    const period = windowPeriod(win.limitWindowSeconds);
+                    const title = period === 'weekly' ? t('dash.weeklyShared')
+                      : period === 'monthly' ? t('dash.monthlyShared') : windowTitle(win.limitWindowSeconds, t);
+                    const resetAt = win.resetAt ?? (win.resetAfterSeconds != null
+                      ? new Date(Date.parse(whamUsage.capturedAt) + win.resetAfterSeconds * 1000) : undefined);
+                    const stamp = resetAt && new Date(resetAt).getTime();
+                    return <WindowRateRow key={win.slot} title={title}
+                      win={stamp && stamp <= now ? null : stamp ? {...win, resetAt: new Date(stamp).toISOString()} : win}
+                      emptyText={t('common.pendingUpdate')} lang={lang} t={t}/>;
+                  })}
                 <div className="telemetry-kv-row">
                   <span className="telemetry-kv-label">{t('dash.otherSpecialQuota')}</span>
                   <span className="telemetry-kv-value muted">
@@ -601,185 +478,189 @@ function SectionRealtimeCredits({
             </div>
           ) : null}
 
-          <div className="telemetry-subcard">
-            <div className="telemetry-subcard-title">
-              <span>{t('dash.creditsAndCards')}</span>
-              <span className="telemetry-badge neutral">
-                {t('dash.cardsTotalAvail', {
-                  total: inventoryCount !== null ? String(inventoryCount) : '—',
-                  avail: applicableCount !== null ? String(applicableCount) : '—',
-                })}
-              </span>
-            </div>
-
-            <div className="telemetry-kpi-grid">
-              <div className="telemetry-kpi-box">
-                <span className="telemetry-kpi-label">{t('dash.remainingCredits')}</span>
-                <strong
-                  className="telemetry-kpi-val"
-                  title={
-                    whamUsage?.credits.balance !== undefined
-                      ? formatDecimalString(whamUsage.credits.balance)
-                      : undefined
-                  }
-                >
-                  {whamUsage?.credits.balance !== undefined
-                    ? t('dash.creditsAmount', {
-                        value: formatCompactDecimal(whamUsage.credits.balance, 2),
-                      })
-                    : t('common.none')}
-                </strong>
-                <div className="telemetry-pill-row">
-                  {whamUsage?.credits.hasCredits !== null &&
-                  whamUsage?.credits.hasCredits !== undefined ? (
-                    <span className="telemetry-badge neutral">
-                      {whamUsage.credits.hasCredits
-                        ? t('dash.hasCredits')
-                        : t('dash.noCredits')}
-                    </span>
-                  ) : null}
-                  {whamUsage?.credits.unlimited ? (
-                    <span className="telemetry-badge ok">{t('dash.unlimited')}</span>
-                  ) : null}
-                  {whamUsage?.credits.overageLimitReached ? (
-                    <span className="telemetry-badge danger">{t('dash.overageReached')}</span>
-                  ) : null}
-                </div>
-              </div>
-
-              <div className="telemetry-kpi-box">
-                <span className="telemetry-kpi-label">{t('dash.resetCardsLabel')}</span>
-                <strong className="telemetry-kpi-val">
-                  {inventoryCount !== null ? `${inventoryCount}` : '—'}{' '}
-                  <span className="telemetry-kpi-sub">
-                    / {applicableCount !== null ? `${applicableCount}` : '—'}
-                  </span>
-                </strong>
-                <span className="telemetry-kpi-hint">
-                  {t('dash.resetCardsHint', {
-                    total:
-                      inventoryCount !== null
-                        ? t('dash.cardUnitCount', { count: inventoryCount })
-                        : t('common.none'),
-                    avail:
-                      applicableCount !== null
-                        ? t('dash.cardUnitCount', { count: applicableCount })
-                        : t('common.none'),
+          {settings.showSidePanelCredits !== false && (
+            <div className="telemetry-subcard">
+              <div className="telemetry-subcard-title">
+                <span>{t('dash.creditsAndCards')}</span>
+                <span className="telemetry-badge neutral">
+                  {t('dash.cardsTotalAvail', {
+                    total: inventoryCount !== null ? String(inventoryCount) : '—',
+                    avail: applicableCount !== null ? String(applicableCount) : '—',
                   })}
                 </span>
               </div>
-            </div>
 
-            {resetCreditsDetail ? (
-              <div className="telemetry-subsection">
-                <div className="telemetry-kv-list">
-                  <div className="telemetry-kv-row">
-                    <span className="telemetry-kv-label">{t('dash.earnedAndHistory')}</span>
-                    <span className="telemetry-kv-value">
-                      {t('dash.earnedAndHistoryVal', {
-                        total:
-                          resetCreditsDetail.totalEarnedCount !== null
-                            ? t('dash.cardUnitCount', {
-                                count: resetCreditsDetail.totalEarnedCount,
-                              })
-                            : t('common.none'),
-                        history:
-                          resetCreditsDetail.historyEnabled === null
-                            ? t('common.none')
-                            : resetCreditsDetail.historyEnabled
-                              ? t('common.enabled')
-                              : t('common.disabled'),
-                      })}
-                    </span>
+              <div className="telemetry-kpi-grid">
+                <div className="telemetry-kpi-box">
+                  <span className="telemetry-kpi-label">{t('dash.remainingCredits')}</span>
+                  <strong
+                    className="telemetry-kpi-val"
+                    title={
+                      whamUsage?.credits.balance !== undefined
+                        ? formatDecimalString(whamUsage.credits.balance)
+                        : undefined
+                    }
+                  >
+                    {whamUsage?.credits.balance !== undefined
+                      ? t('dash.creditsAmount', {
+                          value: formatCompactDecimal(whamUsage.credits.balance, 2),
+                        })
+                      : t('common.none')}
+                  </strong>
+                  <div className="telemetry-pill-row">
+                    {whamUsage?.credits.hasCredits !== null &&
+                    whamUsage?.credits.hasCredits !== undefined ? (
+                      <span className="telemetry-badge neutral">
+                        {whamUsage.credits.hasCredits
+                          ? t('dash.hasCredits')
+                          : t('dash.noCredits')}
+                      </span>
+                    ) : null}
+                    {whamUsage?.credits.unlimited ? (
+                      <span className="telemetry-badge ok">{t('dash.unlimited')}</span>
+                    ) : null}
+                    {whamUsage?.credits.overageLimitReached ? (
+                      <span className="telemetry-badge danger">{t('dash.overageReached')}</span>
+                    ) : null}
                   </div>
                 </div>
 
-                {resetCreditsDetail.credits.length > 0 ? (
-                  <div className="telemetry-list" aria-label={t('dash.resetCardListAria')}>
-                    {resetCreditsDetail.credits.map((card, idx) => (
-                      <div
-                        key={`${card.resetType}-${card.status}-${idx}`}
-                        className="telemetry-list-row"
-                      >
-                        <div className="telemetry-list-main">
-                          <span className="telemetry-list-title" title={card.resetType}>
-                            {card.resetType === 'codex_rate_limits'
-                              ? t('dash.resetCardDefaultName')
-                              : card.resetType}
-                          </span>
-                          <span className="telemetry-list-sub">
-                            {t('dash.expiresAt', {
-                              time: card.expiresAt
-                                ? formatBeijingShort(card.expiresAt, lang, t)
-                                : t('common.notProvided'),
-                            })}
-                            {card.isSupportedByPlan === false
-                              ? t('dash.notSupportedByPlan')
-                              : ''}
+                <div className="telemetry-kpi-box">
+                  <span className="telemetry-kpi-label">{t('dash.resetCardsLabel')}</span>
+                  <strong className="telemetry-kpi-val">
+                    {inventoryCount !== null ? `${inventoryCount}` : '—'}{' '}
+                    <span className="telemetry-kpi-sub">
+                      / {applicableCount !== null ? `${applicableCount}` : '—'}
+                    </span>
+                  </strong>
+                  <span className="telemetry-kpi-hint">
+                    {t('dash.resetCardsHint', {
+                      total:
+                        inventoryCount !== null
+                          ? t('dash.cardUnitCount', { count: inventoryCount })
+                          : t('common.none'),
+                      avail:
+                        applicableCount !== null
+                          ? t('dash.cardUnitCount', { count: applicableCount })
+                          : t('common.none'),
+                    })}
+                  </span>
+                </div>
+              </div>
+
+              {resetCreditsDetail ? (
+                <div className="telemetry-subsection">
+                  <div className="telemetry-kv-list">
+                    <div className="telemetry-kv-row">
+                      <span className="telemetry-kv-label">{t('dash.earnedAndHistory')}</span>
+                      <span className="telemetry-kv-value">
+                        {t('dash.earnedAndHistoryVal', {
+                          total:
+                            resetCreditsDetail.totalEarnedCount !== null
+                              ? t('dash.cardUnitCount', {
+                                  count: resetCreditsDetail.totalEarnedCount,
+                                })
+                              : t('common.none'),
+                          history:
+                            resetCreditsDetail.historyEnabled === null
+                              ? t('common.none')
+                              : resetCreditsDetail.historyEnabled
+                                ? t('common.enabled')
+                                : t('common.disabled'),
+                        })}
+                      </span>
+                    </div>
+                  </div>
+
+                  {resetCreditsDetail.credits.length > 0 ? (
+                    <div className="telemetry-list" aria-label={t('dash.resetCardListAria')}>
+                      {resetCreditsDetail.credits.map((card, idx) => (
+                        <div
+                          key={`${card.resetType}-${card.status}-${idx}`}
+                          className="telemetry-list-row"
+                        >
+                          <div className="telemetry-list-main">
+                            <span className="telemetry-list-title" title={card.resetType}>
+                              {card.resetType === 'codex_rate_limits'
+                                ? t('dash.resetCardDefaultName')
+                                : card.resetType}
+                            </span>
+                            <span className="telemetry-list-sub">
+                              {t('dash.expiresAt', {
+                                time: card.expiresAt
+                                  ? formatBeijingShort(card.expiresAt, lang, t)
+                                  : t('common.notProvided'),
+                              })}
+                              {card.isSupportedByPlan === false
+                                ? t('dash.notSupportedByPlan')
+                                : ''}
+                            </span>
+                          </div>
+                          <span
+                            className={`telemetry-badge ${card.status === 'available' && !(card.expiresAt && Date.parse(card.expiresAt) <= now) ? 'ok' : 'neutral'}`}
+                          >
+                            {getResetStatusLabel(card.status === 'available' && card.expiresAt && Date.parse(card.expiresAt) <= now ? 'expired' : card.status, t)}
                           </span>
                         </div>
-                        <span
-                          className={`telemetry-badge ${card.status === 'available' ? 'ok' : 'neutral'}`}
-                        >
-                          {getResetStatusLabel(card.status, t)}
-                        </span>
+                      ))}
+                    </div>
+                  ) : (
+                    <p className="telemetry-muted-note">{t('dash.noResetCards')}</p>
+                  )}
+                </div>
+              ) : null}
+            </div>
+          )}
+
+          {settings.showSidePanelCreditEvents !== false && (
+            <div className="telemetry-subcard">
+              <div className="telemetry-subcard-title">
+                <span>{t('dash.creditRecordsTitle')}</span>
+                <span className="telemetry-badge neutral">
+                  {creditUsageEvents
+                    ? t('dash.recordsCount', { count: events.length })
+                    : t('common.pendingUpdate')}
+                </span>
+              </div>
+
+              {!creditUsageEvents ? (
+                <p className="telemetry-muted-note">{t('dash.creditRecordsWait')}</p>
+              ) : events.length === 0 ? (
+                <p className="telemetry-muted-note">{t('dash.creditRecordsEmpty')}</p>
+              ) : (
+                <>
+                  <div className="telemetry-list">
+                    {visibleEvents.map((ev) => (
+                      <div key={ev.usageId} className="telemetry-list-row">
+                        <div className="telemetry-list-main">
+                          <span className="telemetry-list-title">
+                            {surfaceLabels[ev.productSurface] ?? ev.productSurface}
+                          </span>
+                          <span className="telemetry-list-sub">{ev.date}</span>
+                        </div>
+                        <strong className="telemetry-list-num">
+                          {t('dash.creditsAmount', {
+                            value: formatDecimalString(ev.creditAmount),
+                          })}
+                        </strong>
                       </div>
                     ))}
                   </div>
-                ) : (
-                  <p className="telemetry-muted-note">{t('dash.noResetCards')}</p>
-                )}
-              </div>
-            ) : null}
-          </div>
-
-          <div className="telemetry-subcard">
-            <div className="telemetry-subcard-title">
-              <span>{t('dash.creditRecordsTitle')}</span>
-              <span className="telemetry-badge neutral">
-                {creditUsageEvents
-                  ? t('dash.recordsCount', { count: events.length })
-                  : t('common.pendingUpdate')}
-              </span>
+                  {events.length > 6 ? (
+                    <button
+                      type="button"
+                      className="telemetry-link-btn"
+                      onClick={() => setShowAllEvents((prev) => !prev)}
+                    >
+                      {showAllEvents
+                        ? t('dash.collapseRecords')
+                        : t('dash.expandRecords', { count: events.length })}
+                    </button>
+                  ) : null}
+                </>
+              )}
             </div>
-
-            {!creditUsageEvents ? (
-              <p className="telemetry-muted-note">{t('dash.creditRecordsWait')}</p>
-            ) : events.length === 0 ? (
-              <p className="telemetry-muted-note">{t('dash.creditRecordsEmpty')}</p>
-            ) : (
-              <>
-                <div className="telemetry-list">
-                  {visibleEvents.map((ev) => (
-                    <div key={ev.usageId} className="telemetry-list-row">
-                      <div className="telemetry-list-main">
-                        <span className="telemetry-list-title">
-                          {surfaceLabels[ev.productSurface] ?? ev.productSurface}
-                        </span>
-                        <span className="telemetry-list-sub">{ev.date}</span>
-                      </div>
-                      <strong className="telemetry-list-num">
-                        {t('dash.creditsAmount', {
-                          value: formatDecimalString(ev.creditAmount),
-                        })}
-                      </strong>
-                    </div>
-                  ))}
-                </div>
-                {events.length > 6 ? (
-                  <button
-                    type="button"
-                    className="telemetry-link-btn"
-                    onClick={() => setShowAllEvents((prev) => !prev)}
-                  >
-                    {showAllEvents
-                      ? t('dash.collapseRecords')
-                      : t('dash.expandRecords', { count: events.length })}
-                  </button>
-                ) : null}
-              </>
-            )}
-          </div>
+          )}
         </div>
       )}
     </section>
@@ -974,7 +855,7 @@ function WorkspaceUsageBlock({
   lang: ResolvedLanguage;
   t: Translator;
 }) {
-  if (!win) {
+  if (!win || !win.days?.length) {
     return (
       <div className="telemetry-subcard">
         <div className="telemetry-subcard-title">
@@ -1130,6 +1011,14 @@ function UsageBreakdownBlock({
         <span className="telemetry-badge accent">{formatUnitsLabel(win.units, t)}</span>
       </div>
 
+      {win.byModel.some(row => row.key === 'skydive') && win.attributionTotalValue > 0 && (
+        <details className="live-detail">
+          <summary>{t('live.share')} · {formatPercentFixed(win.byModel.find(row => row.key === 'skydive')?.percent, 2)}</summary>
+          {win.skydiveDays?.map(day => (
+            <div className="live-row" key={day.date}><span>{day.date}</span><b>{formatPercentFixed(day.share, 2)}</b></div>
+          ))}
+        </details>
+      )}
       <AttributionGroup title={t('dash.byModel')} entries={win.byModel} />
       <AttributionGroup
         title={t('dash.byScene')}
@@ -1171,11 +1060,13 @@ function UsageBreakdownBlock({
 }
 
 function PluginAndSkillBlock({
+  custom = false,
   pluginWin,
   skillWin,
   lang,
   t,
 }: {
+  custom?: boolean;
   pluginWin?: DailyPluginMetricsWindow;
   skillWin?: DailySkillMetricsWindow;
   lang: ResolvedLanguage;
@@ -1194,7 +1085,7 @@ function PluginAndSkillBlock({
             {t('dash.countTimes', { count: formatExactInteger(pluginWin.totalInvocations) })}
           </span>
         ) : (
-          <span className="telemetry-badge neutral">{t('common.pendingUpdate')}</span>
+          <span className="telemetry-badge neutral">{t(custom ? 'common.noData' : 'common.pendingUpdate')}</span>
         )}
       </div>
 
@@ -1234,14 +1125,14 @@ function PluginAndSkillBlock({
           <p className="telemetry-muted-note">{t('dash.noPluginsUsed')}</p>
         )
       ) : (
-        <p className="telemetry-muted-note">{t('dash.pluginsPending')}</p>
+        <p className="telemetry-muted-note">{t(custom ? 'common.noData' : 'dash.pluginsPending')}</p>
       )}
 
       <div className="telemetry-subsection">
         <div className="telemetry-kv-row">
           <span className="telemetry-kv-label">{t('dash.skillsUsage')}</span>
           {!skillWin ? (
-            <span className="telemetry-badge neutral">{t('common.pendingUpdate')}</span>
+            <span className="telemetry-badge neutral">{t(custom ? 'common.noData' : 'common.pendingUpdate')}</span>
           ) : skillWin.isEmpty || skillWin.itemsCount === 0 ? (
             <span className="telemetry-kv-value muted">{t('dash.noSkillsUsed')}</span>
           ) : (
@@ -1262,104 +1153,168 @@ function PluginAndSkillBlock({
   );
 }
 
-function ThreadUsageBlock({
-  threadUsage,
-  t,
-}: {
-  threadUsage?: ThreadUsageQueryTelemetry;
+type Chat = ThreadUsageQueryTelemetry['threads'][number];
+type Dimension = 'speed' | 'reasoningEffort';
+
+const modeKeys: Record<string, MessageKey> = {
+  fast: 'insight.fast', standard: 'insight.standard', xhigh: 'insight.xhigh',
+  high: 'insight.high', medium: 'insight.medium', low: 'insight.low',
+  minimal: 'insight.minimal', none: 'insight.none',
+};
+
+function modeLabel(value: string, t: Translator) {
+  return Object.hasOwn(modeKeys, value) ? t(modeKeys[value]!) : value;
+}
+
+export function chatDistribution(chats: Chat[], field: Dimension) {
+  const buckets = new Map<string, Set<string>>();
+  const classified = new Set<string>();
+  for (const chat of chats) {
+    if (chat.dataStatus !== 'available' && chat.dataStatus !== 'partial') continue;
+    for (const group of chat.groups) {
+      const value = group[field];
+      if (!value) continue;
+      classified.add(chat.threadKey);
+      const keys = buckets.get(value) ?? new Set<string>();
+      keys.add(chat.threadKey);
+      buckets.set(value, keys);
+    }
+  }
+  const order = Object.keys(modeKeys);
+  const rank = (name: string) => order.includes(name) ? order.indexOf(name) : order.length;
+  return { total: classified.size, rows: [...buckets].sort(([a], [b]) => rank(a) - rank(b)) };
+}
+
+function quotaPct(value: number | null) {
+  return value && value > 0 && value < 0.01 ? '<0.01%' : formatPercentFixed(value, 2);
+}
+
+function ChatCost({ item, t }: { item: Chat['groups'][number]; t: Translator }) {
+  return <span className="chat-cost">
+    {item.weeklyLimitPercent != null && <span>{t('dash.threadWeeklyPct', {value: quotaPct(item.weeklyLimitPercent)})}</span>}
+    {item.fiveHourLimitPercent != null && <span>{t('dash.fiveHourWindow')} {quotaPct(item.fiveHourLimitPercent)}</span>}
+    {item.balanceUsageCredits != null && <span>{t('dash.threadCredits', {value: formatDecimalString(item.balanceUsageCredits)})}</span>}
+  </span>;
+}
+
+export function ThreadUsageBlock({ lang, threadUsage, t, settings = {} }: {
+  settings?: PanelSettings;
+  lang: ResolvedLanguage;
+  threadUsage: ThreadUsageQueryTelemetry;
   t: Translator;
 }) {
-  const [showAllThreads, setShowAllThreads] = useState(false);
-
-  if (!threadUsage) {
-    return null;
-  }
-
-  const informativeThreads = threadUsage.threads.filter(
-    (item) => item.dataStatus === 'available' || item.dataStatus === 'partial',
-  );
-  const visibleThreads = showAllThreads ? informativeThreads : informativeThreads.slice(0, 5);
-
-  return (
-    <div className="telemetry-subcard">
-      <div className="telemetry-subcard-title">
-        <span>{t('dash.threadsTitle')}</span>
-        <span className="telemetry-badge neutral">
-          {t('dash.threadsSummary', {
-            total: threadUsage.totalThreads,
-            withPct: threadUsage.threadsWithWeeklyPercent,
-          })}
-        </span>
-      </div>
-
-      <div className="telemetry-pill-row">
-        <span className="telemetry-badge ok">
-          {t('dash.threadStatus.available')} {threadUsage.statusCounts.available}
-        </span>
-        <span className="telemetry-badge warn">
-          {t('dash.threadStatus.partial')} {threadUsage.statusCounts.partial}
-        </span>
-        <span className="telemetry-badge neutral">
-          {t('dash.threadStatus.unavailable')} {threadUsage.statusCounts.unavailable}
-        </span>
-        {threadUsage.statusCounts.other > 0 ? (
-          <span className="telemetry-badge neutral">
-            {t('dash.threadStatus.other')} {threadUsage.statusCounts.other}
-          </span>
-        ) : null}
-      </div>
-
-      {visibleThreads.length > 0 ? (
-        <div className="telemetry-list">
-          {visibleThreads.map((thread) => {
-            const firstModel = thread.groups.find((g) => g.model)?.model;
-            return (
-              <div key={thread.threadKey} className="telemetry-list-row">
-                <div className="telemetry-list-main">
-                  <span className="telemetry-list-title">
-                    {t('dash.threadLabel', { key: thread.threadKey })}
-                    {firstModel ? ` · ${firstModel}` : ''}
-                  </span>
-                  <span className="telemetry-list-sub">
-                    {t('dash.threadWeeklyPct', {
-                      value:
-                        thread.weeklyLimitPercent !== null
-                          ? formatPercentFixed(thread.weeklyLimitPercent)
-                          : t('common.none'),
-                    })}
-                    {' · '}
-                    {t('dash.threadCredits', {
-                      value:
-                        thread.balanceUsageCredits !== null
-                          ? formatDecimalString(thread.balanceUsageCredits)
-                          : t('common.none'),
-                    })}
-                  </span>
-                </div>
-                <span
-                  className={`telemetry-badge ${thread.dataStatus === 'available' ? 'ok' : 'warn'}`}
-                >
-                  {getThreadStatusLabel(thread.dataStatus, t)}
-                </span>
-              </div>
-            );
-          })}
-        </div>
-      ) : null}
-
-      {informativeThreads.length > 5 ? (
-        <button
-          type="button"
-          className="telemetry-link-btn"
-          onClick={() => setShowAllThreads((prev) => !prev)}
-        >
-          {showAllThreads
-            ? t('dash.collapseThreads')
-            : t('dash.expandThreads', { count: informativeThreads.length })}
-        </button>
-      ) : null}
+  const [showAll, setShowAll] = useState(false);
+  const [filter, setFilter] = useState('');
+  const showTitles = settings.showSidePanelTitles !== false;
+  const showList = settings.showSidePanelChatList !== false;
+  const charts = (['speed', 'reasoningEffort'] as const)
+    .filter(field => (field === 'speed' ? settings.showSidePanelSpeed : settings.showSidePanelEffort) !== false)
+    .map(field => ({
+    field, ...chatDistribution(threadUsage.threads, field),
+  }));
+  const named = threadUsage.threads.filter(chat => cleanThreadTitle(chat.title)).length;
+  const selected = charts.flatMap(c => c.rows.map(([name, keys]) =>
+    ({ id: c.field + ':' + name, name, keys }))).find(row => row.id === filter);
+  const chats = threadUsage.threads.map((chat, index) => ({chat, index}))
+    .filter(({chat}) => showTitles && filter === 'named' ? !!cleanThreadTitle(chat.title) : !selected || selected.keys.has(chat.threadKey))
+    .sort((a, b) => (b.chat.weeklyLimitPercent ?? -1) - (a.chat.weeklyLimitPercent ?? -1));
+  const { statusCounts } = threadUsage;
+  return <section className="detail-card telemetry-section">
+    <div className="telemetry-section-head">
+      <h4>{t('insight.title')}</h4>
+      <span className="telemetry-badge neutral">{t('insight.count', {count: threadUsage.totalThreads})}</span>
     </div>
-  );
+    <div className="telemetry-stack">
+      <div className="telemetry-pill-row">
+        {(['available','partial','unavailable','other'] as const).map(status => statusCounts[status] > 0 &&
+          <span key={status} className={'telemetry-badge ' + (status === 'available' ? 'ok' : status === 'partial' ? 'warn' : 'neutral')}>
+            {getThreadStatusLabel(status, t)} {statusCounts[status]}
+          </span>)}
+      </div>
+      <span className="telemetry-sub-meta">{t('common.capturedAtPrefix', {
+        time: formatBeijingShort(threadUsage.dataAsOf || threadUsage.capturedAt, lang, t),
+      })}<br/>{t('insight.scope')}</span>
+      {charts.map(({field, total, rows}) => total > 0 && <div key={field} className="telemetry-subcard">
+        <div className="telemetry-subcard-title">
+          {t(field === 'speed' ? 'insight.speed' : 'insight.effort')}
+          <span className="telemetry-sub-meta">{t('insight.count', {count: total})}</span>
+        </div>
+        {rows.map(([name, keys]) => {
+          const id = field + ':' + name;
+          const percent = 100 * keys.size / total;
+          return <button key={id} disabled={!showList} type="button" className={'mode-row ' + field} aria-pressed={filter === id}
+            onClick={() => { setFilter(filter === id ? '' : id); setShowAll(false); }}>
+            <span>{modeLabel(name, t)}</span><span className="mode-track"><i style={{width: percent + '%'}}/></span>
+            <b>{keys.size}</b><span>{formatPercentFixed(percent)}</span>
+          </button>;
+        })}
+      </div>)}
+      {showList && <div className="telemetry-subcard">
+        <div className="telemetry-subcard-title">{t('dash.threadsTitle')}
+          {selected && <button type="button" className="telemetry-link-btn" onClick={() => setFilter('')}>
+            {modeLabel(selected.name, t)} ×</button>}
+        </div>
+        {!chats.length && <span className="telemetry-sub-meta">{t('dash.threadStatus.unavailable')}</span>}
+        {showTitles && <button type="button" className="chat-title-filter" disabled={!named && filter !== 'named'}
+          aria-pressed={filter === 'named'} onClick={() => { setFilter(filter === 'named' ? '' : 'named'); setShowAll(false); }}>
+          <span>{t('insight.named', { count: named, total: threadUsage.totalThreads })}</span>
+          {named > 0 && <b>{t(filter === 'named' ? 'insight.all' : 'insight.onlyNamed')}</b>}
+        </button>}
+        {showTitles && named < threadUsage.totalThreads && <span className="telemetry-sub-meta">{t('insight.noTitle')}</span>}
+        {(showAll ? chats : chats.slice(0, 5)).map(({chat, index}) => {
+          const title = showTitles ? cleanThreadTitle(chat.title) : undefined;
+          const badges = [...new Set(chat.groups.flatMap(group => charts.map(({field}) => group[field])))];
+          const models = [...new Set(chat.groups.map(group => group.model ? modelName(group.model) : ''))].filter(Boolean);
+          return <div className="telemetry-list-row chat-item" key={chat.threadKey}>
+            <div className="chat-heading">
+              <strong className={title ? 'chat-title' : undefined} title={title} dir="auto">
+                {title || t('dash.threadLabel', {key: String(index + 1).padStart(2, '0')})}
+              </strong>
+              <span>{models.join(' / ')}</span>
+              {chat.dataStatus !== 'available' && <span className="telemetry-badge warn">{getThreadStatusLabel(chat.dataStatus,t)}</span>}
+            </div>
+            <ChatCost item={chat} t={t}/>
+            <div className="telemetry-pill-row">{badges.map(tag => tag &&
+              <span key={tag} className={'telemetry-badge ' + (tag === 'fast' ? 'ok' : 'neutral')}>{modeLabel(tag, t)}</span>)}</div>
+            {chat.groups.length > 1 && charts.length > 0 && <details className="live-detail">
+              <summary>{charts.map(({field}) => t(field === 'speed' ? 'insight.speed' : 'insight.effort')).join(' · ')}</summary>
+              {chat.groups.map((group, i) => <div key={i}>
+                {[group.model && modelName(group.model), ...charts.map(({field}) => group[field] && modeLabel(group[field],t))].filter(Boolean).join(' · ')}
+                <ChatCost item={group} t={t}/>
+              </div>)}
+            </details>}
+          </div>;
+        })}
+        {chats.length > 5 && <button type="button" className="telemetry-link-btn" onClick={() => setShowAll(!showAll)}>
+          {showAll ? t('dash.collapseThreads') : t('dash.expandThreads', {count: chats.length})}
+        </button>}
+      </div>}
+    </div>
+  </section>;
+}
+
+function ResetActivity({ history, lang, t, open }: {
+  history?: UsageTelemetryV1['resetHistory']; lang: ResolvedLanguage; t: Translator; open: () => void;
+}) {
+  const events = history?.events ?? [];
+  return <section className="detail-card telemetry-section">
+    <div className="telemetry-section-head">
+      <h4>{t('dash.ep.reset-history')}</h4>
+      {history && <span className="telemetry-badge neutral">{history.count}{history.more ? '+' : ''}</span>}
+    </div>
+    {history && <span className="telemetry-sub-meta">{history.from.slice(0,10)} – {history.asOf.slice(0,10)} UTC</span>}
+    {history?.count === 0 && <span className="telemetry-sub-meta">{t('insight.empty')}</span>}
+    {events.length > 0 && <div className="reset-timeline">
+      {events.map(({kind,time}, index) => <div key={index} className="live-row">
+        <span className={'telemetry-badge ' + (kind === 'granted' ? 'ok' : 'neutral')}>
+          {t(kind === 'granted' ? 'insight.granted' : kind === 'redeemed' ? 'insight.redeemed' : 'dash.threadStatus.other')}
+        </span>
+        <time dateTime={time}>{formatBeijingShort(time,lang,t)}</time>
+      </div>)}
+    </div>}
+    {(!history || history.more || history.count > events.length) &&
+      <button type="button" className="telemetry-link-btn" onClick={open}>{t(history ? 'insight.more' : 'dash.openOverviewBtn')}</button>}
+  </section>;
 }
 
 function PlanLimitHistoryBlock({
@@ -1442,79 +1397,106 @@ function PlanLimitHistoryBlock({
   );
 }
 
+function CustomAnalytics({lang,t,today,onOpen,settings}: {
+  settings: PanelSettings;
+  lang: ResolvedLanguage; t: Translator; today:string; onOpen:()=>void;
+}) {
+  const [start,setStart] = useState(analyticsDates().start7);
+  const [end,setEnd] = useState(today);
+  const [busy,setBusy] = useState(false);
+  const [result,setResult] = useState<RangeResult>();
+  const range = customWindow(start,end,today);
+  const query = async () => {
+    if (!range || busy) return;
+    setBusy(true);
+    setResult(undefined);
+    try {
+      const [tab] = await chrome.tabs.query({active:true,currentWindow:true});
+      if (!tab?.id) throw Error();
+      const response: RangeResult = await chrome.tabs.sendMessage(tab.id, {type:RANGE_REQUEST,start,end});
+      if (typeof response?.failed !== 'number') throw Error();
+      setResult(response);
+    } catch { setResult({failed:4,status:401}); }
+    finally { setBusy(false); }
+  };
+  const connected = result?.status !== 401;
+  const hasRows = result && (settings.showSidePanelWorkspace !== false && result.workspace ||
+    settings.showSidePanelBreakdown !== false && result.breakdown ||
+    settings.showSidePanelTools !== false && (result.plugins?.plugins.length || result.skills?.itemsCount));
+  return <>
+    <form className="range-form" onSubmit={event => {event.preventDefault(); void query();}}>
+      <RangeCalendar start={start} end={end} today={today} busy={busy} lang={lang} t={t}
+        onChange={(field,value)=>{
+          (field === 'start' ? setStart : setEnd)(value);
+          setResult(undefined);
+        }}/>
+      <div className="range-actions">
+        <span className="telemetry-sub-meta">{range ? t('range.days',{days:range.days!}) : t('range.invalid')}</span>
+        <button type="submit" disabled={!range || busy}>{t(busy ? 'range.busy' : 'range.query')}</button>
+      </div>
+    </form>
+    {result && <div role="status" className="telemetry-sub-meta">
+      {!connected ? <>{t('range.connect')} <button type="button" className="telemetry-link-btn"
+        onClick={onOpen}>{t('dash.openAnalyticsBtn')}</button></>
+        : result.failed && !hasRows ? t('range.failed') : !hasRows ? t('range.empty')
+        : result.failed ? t('range.partial') : start + ' ~ ' + end}
+      {connected && !!result.status && ' · HTTP ' + result.status}
+    </div>}
+    {settings.showSidePanelWorkspace !== false && result?.workspace && <WorkspaceUsageBlock win={result.workspace} lang={lang} t={t}/>}
+    {settings.showSidePanelBreakdown !== false && result?.breakdown && <UsageBreakdownBlock win={result.breakdown} t={t}/>}
+    {settings.showSidePanelTools !== false && result && !!hasRows && (result.plugins || result.skills) &&
+      <PluginAndSkillBlock custom pluginWin={result.plugins} skillWin={result.skills} lang={lang} t={t}/>}
+  </>;
+}
+
 export function TelemetryDashboard({
   telemetry,
   lang = 'zh-CN',
   onOpenUrl,
   visibility,
+  settings = {},
 }: TelemetryDashboardProps) {
   const t = useMemo(() => createTranslator(lang), [lang]);
   const quickEntryLinks = useMemo(() => getQuickEntryLinks(t), [t]);
-  const showQuickLinks = visibility?.quickLinks ?? true;
-  const showRealtimeAndCredits = visibility?.realtimeAndCredits ?? true;
-  const showStorage = visibility?.storage ?? true;
-  const showAnalytics = visibility?.analytics ?? true;
+  const showQuickLinks = settings.showSidePanelQuickLinks ?? visibility?.quickLinks ?? true;
+  const realtime = settings.showSidePanelRealtimeAndCredits ?? visibility?.realtimeAndCredits ?? true;
+  const showRealtimeAndCredits = realtime && [settings.showSidePanelLimits, settings.showSidePanelCredits,
+    settings.showSidePanelCreditEvents].some(value => value !== false);
+  const showModel = (settings.showSidePanelModel ?? realtime) && !!telemetry?.conversationInit?.defaultModel;
+  const showOffers = (settings.showSidePanelOffers ?? realtime) &&
+    !!(telemetry?.creditOffers?.once.length || telemetry?.creditOffers?.automatic.length);
+  const showResetHistory = settings.showSidePanelResetHistory ?? realtime;
+  const showStorage = settings.showSidePanelStorage ?? visibility?.storage ?? true;
+  const analytics = settings.showSidePanelAnalytics ?? visibility?.analytics ?? true;
+  const showHistory = (settings.showSidePanelHistory ?? analytics) && !!telemetry?.planLimitHistory;
+  const showChats = (settings.showSidePanelChats ?? analytics) &&
+    [settings.showSidePanelSpeed, settings.showSidePanelEffort, settings.showSidePanelChatList].some(value => value !== false);
   const openUrl = onOpenUrl ?? defaultOpenUrl;
 
-  const windowTabs = useMemo(() => buildWindowTabs(telemetry, t), [telemetry, t]);
-  const [selectedWindowKey, setSelectedWindowKey] = useState<DateWindowKey | null>(null);
-
-  useEffect(() => {
-    if (windowTabs.length === 0) {
-      setSelectedWindowKey(null);
-      return;
-    }
-    if (
-      !selectedWindowKey ||
-      !windowTabs.some((tab) => tab.windowKey === selectedWindowKey)
-    ) {
-      setSelectedWindowKey(windowTabs[0]!.windowKey);
-    }
-  }, [windowTabs, selectedWindowKey]);
-
-  const activeTab = useMemo(
-    () => windowTabs.find((tab) => tab.windowKey === selectedWindowKey) ?? windowTabs[0],
-    [windowTabs, selectedWindowKey],
-  );
-
-  const selectedWorkspaceWin = telemetry
-    ? pickWindowEntry(
-        telemetry.workspaceUsageWindows,
-        activeTab?.windowKey ?? null,
-        activeTab?.days,
-      )
-    : undefined;
-  const selectedBreakdownWin = telemetry
-    ? pickWindowEntry(
-        telemetry.usageBreakdownWindows,
-        activeTab?.windowKey ?? null,
-        activeTab?.days,
-      )
-    : undefined;
-  const selectedPluginWin = telemetry
-    ? pickWindowEntry(
-        telemetry.pluginMetricsWindows,
-        activeTab?.windowKey ?? null,
-        activeTab?.days,
-      )
-    : undefined;
-  const selectedSkillWin = telemetry
-    ? pickWindowEntry(
-        telemetry.skillMetricsWindows,
-        activeTab?.windowKey ?? null,
-        activeTab?.days,
-      )
-    : undefined;
-
-  const hasAnalyticsData = Boolean(
-    windowTabs.length > 0 || telemetry?.threadUsage || telemetry?.planLimitHistory,
-  );
+  const { start7, start30, end } = analyticsDates(useQuotaClock());
+  const [preferredDays, setSelectedDays] = useState<7 | 30 | null>(7);
+  const windowTabs = ([
+    { days: 7, start: start7, label: t('dash.window7d') },
+    { days: 30, start: start30, label: t('dash.window30d') },
+  ] as const).filter(tab => (tab.days === 7 ? settings.showSidePanelSeven : settings.showSidePanelThirty) !== false);
+  const allowCustom = settings.showSidePanelCustom !== false;
+  const selectedDays = windowTabs.some(tab => tab.days === preferredDays) || (preferredDays === null && allowCustom)
+    ? preferredDays : windowTabs[0]?.days ?? null;
+  const showAnalytics = analytics && (windowTabs.length > 0 || allowCustom) &&
+    [settings.showSidePanelWorkspace, settings.showSidePanelBreakdown, settings.showSidePanelTools].some(value => value !== false);
+  const start = selectedDays === 7 ? start7 : start30;
+  const key = start + '..' + end;
+  const selectedWorkspaceWin = settings.showSidePanelWorkspace === false ? undefined : telemetry?.workspaceUsageWindows[key];
+  const selectedBreakdownWin = settings.showSidePanelBreakdown === false ? undefined : telemetry?.usageBreakdownWindows[key];
+  const selectedPluginWin = settings.showSidePanelTools === false ? undefined : telemetry?.pluginMetricsWindows[key];
+  const selectedSkillWin = settings.showSidePanelTools === false ? undefined : telemetry?.skillMetricsWindows[key];
+  const hasAnalyticsData = Boolean(selectedWorkspaceWin || selectedBreakdownWin || selectedPluginWin || selectedSkillWin);
 
   if (
     !showQuickLinks &&
     !showRealtimeAndCredits &&
     !showStorage &&
-    !showAnalytics &&
+    !showAnalytics && !showChats && !showHistory && !showModel && !showOffers && !showResetHistory &&
     !telemetry?.lastHttpError
   ) {
     return null;
@@ -1545,12 +1527,34 @@ export function TelemetryDashboard({
         </nav>
       ) : null}
 
+      {(showModel || showOffers) && telemetry ? (
+        <section className="detail-card">
+          {showModel && telemetry.conversationInit?.defaultModel && (
+            <div className="live-row"><span>{t('live.model')}</span><b>{modelName(telemetry.conversationInit.defaultModel)}</b></div>
+          )}
+          {showOffers && telemetry.creditOffers &&
+            <details className="live-detail">
+              <summary>{t('dash.ep.credit-offers')}</summary>
+              {(['once', 'automatic'] as const).map(k => {
+                const list = telemetry.creditOffers![k];
+                return list.length ? <div key={k}>
+                  <b>{t(k === 'once' ? 'live.single' : 'live.topUp')}</b>
+                  {list.map((tier, i) => <div key={i} className="live-row">
+                    <span>≥ {t('dash.creditsAmount', {value: tier.minimum})}</span><b>−{tier.percentOff}%</b>
+                  </div>)}
+                </div> : null;
+              })}
+              <span className="telemetry-sub-meta">{formatBeijingShort(telemetry.creditOffers.capturedAt, lang, t)}</span>
+            </details>}
+        </section>
+      ) : null}
+
       {/* HTTP Status Notice */}
       {telemetry?.lastHttpError ? renderHttpStatusNotice(telemetry.lastHttpError, lang, t) : null}
 
       {/* Section A: Real-time windows, model availability, credits & reset cards */}
       {showRealtimeAndCredits ? (
-        <SectionRealtimeCredits
+        <SectionRealtimeCredits settings={settings}
           whamUsage={telemetry?.whamUsage}
           resetCreditsDetail={telemetry?.resetCreditsDetail}
           creditUsageEvents={telemetry?.creditUsageEvents}
@@ -1559,6 +1563,9 @@ export function TelemetryDashboard({
           onOpenOverview={() => openUrl('https://chatgpt.com/settings/usage?tab=overview')}
         />
       ) : null}
+
+      {showResetHistory && <ResetActivity history={telemetry?.resetHistory} lang={lang} t={t}
+        open={() => openUrl('https://chatgpt.com/settings/usage?tab=overview')} />}
 
       {/* Section B: Storage Usage */}
       {showStorage ? (
@@ -1571,74 +1578,53 @@ export function TelemetryDashboard({
 
       {/* Section C: 7d / 30d Analytics */}
       {showAnalytics ? (
-        <section className="detail-card telemetry-section" aria-label={t('dash.analyticsTitle')}>
+        <section className="detail-card telemetry-section" aria-label={t('range.title')}>
         <div className="telemetry-section-head">
           <h4>
-            <span>{t('dash.analyticsTitle')}</span>
+            <span>{t('range.title')}</span>
           </h4>
-          {activeTab ? (
-            <span className="telemetry-sub-meta" title={activeTab.windowKey}>
-              {activeTab.rangeLabel}
-            </span>
-          ) : null}
+          <span className="telemetry-sub-meta">{selectedDays ? start + ' ~ ' + end : t('range.custom')}</span>
         </div>
-
-        {!hasAnalyticsData ? (
-          <div className="telemetry-empty-box">
-            <p className="telemetry-empty-text">{t('dash.analyticsEmpty')}</p>
-            <button
-              type="button"
-              className="banner-action-btn"
-              onClick={() => openUrl('https://chatgpt.com/settings/usage?tab=analytics')}
-            >
-              {t('dash.openAnalyticsBtn')}
-            </button>
+        <div className="telemetry-stack">
+          <div className="telemetry-window-tabs" role="tablist" aria-label={t('dash.windowTabsAria')}>
+            {windowTabs.map(tab => (
+              <button key={tab.days} type="button" role="tab" aria-selected={tab.days === selectedDays}
+                className="telemetry-window-tab" title={tab.start + ' ~ ' + end}
+                onClick={() => setSelectedDays(tab.days)}>
+                {tab.label}
+              </button>
+            ))}
+            {allowCustom && <button type="button" role="tab" aria-selected={selectedDays === null}
+              className="telemetry-window-tab" onClick={()=>setSelectedDays(null)}>{t('range.custom')}</button>}
           </div>
-        ) : (
-          <div className="telemetry-stack">
-            {windowTabs.length > 0 ? (
-              <div
-                className="telemetry-window-tabs"
-                role="tablist"
-                aria-label={t('dash.windowTabsAria')}
-              >
-                {windowTabs.map((tab) => {
-                  const selected = tab.windowKey === activeTab?.windowKey;
-                  return (
-                    <button
-                      key={tab.windowKey}
-                      type="button"
-                      role="tab"
-                      aria-selected={selected}
-                      className="telemetry-window-tab"
-                      title={tab.rangeLabel}
-                      onClick={() => setSelectedWindowKey(tab.windowKey)}
-                    >
-                      {tab.label}
-                    </button>
-                  );
-                })}
-              </div>
-            ) : null}
-
-            <WorkspaceUsageBlock win={selectedWorkspaceWin} lang={lang} t={t} />
-            <UsageBreakdownBlock win={selectedBreakdownWin} t={t} />
-            <PluginAndSkillBlock
-              pluginWin={selectedPluginWin}
-              skillWin={selectedSkillWin}
-              lang={lang}
-              t={t}
-            />
-            <ThreadUsageBlock threadUsage={telemetry?.threadUsage} t={t} />
-            <PlanLimitHistoryBlock
-              planLimitHistory={telemetry?.planLimitHistory}
-              lang={lang}
-              t={t}
-            />
-          </div>
-        )}
+          {selectedDays === null ? <CustomAnalytics settings={settings} key={telemetry?.accountProfile?.email ?? ''}
+            today={end} lang={lang} t={t} onOpen={()=>openUrl('https://chatgpt.com/settings/usage?tab=analytics')}/>
+            : hasAnalyticsData ? <>
+            {settings.showSidePanelWorkspace !== false && <WorkspaceUsageBlock win={selectedWorkspaceWin} lang={lang} t={t} />}
+            {settings.showSidePanelBreakdown !== false && <UsageBreakdownBlock win={selectedBreakdownWin} t={t} />}
+            {settings.showSidePanelTools !== false && <PluginAndSkillBlock pluginWin={selectedPluginWin} skillWin={selectedSkillWin} lang={lang} t={t} />}
+          </> : (
+            <div className="telemetry-empty-box">
+              <p className="telemetry-empty-text">{t('dash.analyticsEmpty')}</p>
+              <button type="button" className="banner-action-btn"
+                onClick={() => openUrl('https://chatgpt.com/settings/usage?tab=analytics')}>
+                {t('dash.openAnalyticsBtn')}
+              </button>
+            </div>
+          )}
+        </div>
       </section>
       ) : null}
+      {showHistory && <section className="detail-card telemetry-section">
+        <PlanLimitHistoryBlock planLimitHistory={telemetry?.planLimitHistory} lang={lang} t={t}/>
+      </section>}
+      {showChats && telemetry?.threadUsage && <ThreadUsageBlock settings={settings} key={telemetry.threadUsage.capturedAt} lang={lang} threadUsage={telemetry.threadUsage} t={t} />}
+      {showChats && !telemetry?.threadUsage && (!showAnalytics || hasAnalyticsData) && <section className="detail-card telemetry-section">
+        <h4>{t('insight.title')}</h4>
+        <button type="button" className="telemetry-link-btn" onClick={() => openUrl('https://chatgpt.com/settings/usage?tab=analytics')}>
+          {t('dash.openAnalyticsBtn')}
+        </button>
+      </section>}
     </div>
   );
 }

@@ -1,6 +1,8 @@
 // Copyright 2026 szmina
 // SPDX-License-Identifier: Apache-2.0
 
+import { useQuotaClock } from '../../src/hooks/useQuotaClock';
+import { isCurrentToken } from '../../src/shared/analyticsDates';
 import React, { useCallback, useEffect, useState } from 'react';
 import { GEMINI_USAGE_URL, GeminiPanel } from '../../src/components/GeminiPanel';
 import { QuotaPanel } from '../../src/components/QuotaPanel';
@@ -25,13 +27,14 @@ import {
 } from '../../src/shared/format';
 import { applyDocumentLanguage } from '../../src/shared/i18n';
 
-const CHATGPT_USAGE_URL = 'https://chatgpt.com/#settings/Usage';
+const CHATGPT_USAGE_URL = 'https://chatgpt.com/settings/usage?tab=overview';
 
 export function SidePanelApp() {
   const {
     activeSnapshot,
     readMeta,
     telemetry,
+    detectedPlan,
     geminiSnapshot,
     activePlatform,
     geminiAutoSyncing,
@@ -70,6 +73,7 @@ export function SidePanelApp() {
   const canSwitchPlatform =
     settings.enableGeminiStats && settings.showPlatformSwitchButton;
 
+  const now = useQuotaClock();
   const isSignedOut = !isPreview && readMeta?.state === 'signed-out';
   const isGeminiSignedOut = geminiSnapshot?.geminiUsage?.status === 'signed-out';
   const isExportDisabled =
@@ -113,10 +117,12 @@ export function SidePanelApp() {
     window.setTimeout(() => setClearFeedback(''), 2500);
   }, [clearData, t]);
 
-  const metrics = activeSnapshot?.metrics ?? [];
+  const metrics = (activeSnapshot?.metrics ?? []).filter(m => isCurrentToken(m, now));
   const tokenMetrics = metrics.filter(
     (m) => m.id === 'token-usage' && m.unit === 'tokens',
   );
+  const tokenStamps = tokenMetrics.map(m => m.observedAt).filter((stamp): stamp is string => !!stamp);
+  const tokenUpdatedAt = [...new Set(tokenStamps)].sort();
   const weeklyTokenCount = parseTokenCount(
     tokenMetrics.find((m) => m.period === 'weekly')?.used,
   );
@@ -150,31 +156,39 @@ export function SidePanelApp() {
         />
       ) : (
         <>
-          <QuotaPanel
+          {(isSignedOut || settings.showSidePanelAccount || settings.showSidePanelTokenRow ||
+            settings.showSidePanelWeekly || settings.showSidePanelMiddle || settings.showSidePanelImage ||
+            settings.showSidePanelReset || settings.showSidePanelSubscription) && <QuotaPanel
             snapshot={activeSnapshot}
             readMeta={readMeta}
             isPreview={isPreview}
             theme={settings.theme}
             lang={resolvedLanguage}
-            planType={telemetry?.whamUsage?.planType ?? telemetry?.storageUsage?.planType}
-            showTokenRow={settings.showPopupTokenRow}
+            accountProfile={settings.showSidePanelAccount ? telemetry?.accountProfile : undefined}
+            planType={settings.showSidePanelAccount ? telemetry?.whamUsage?.planType ?? telemetry?.storageUsage?.planType : undefined}
+            showTokenRow={settings.showSidePanelTokenRow}
+            showWeekly={settings.showSidePanelWeekly}
+            showMiddle={settings.showSidePanelMiddle}
+            showImage={settings.showSidePanelImage}
+            showReset={settings.showSidePanelReset}
+            telemetry={telemetry}
+            showSubscription={settings.showSidePanelSubscription}
+            middleCard={settings.middleCard}
+            skydivePlan={settings.skydivePlan}
+            skydivePlanType={detectedPlan?.tier ?? ''}
+            inferredTier={detectedPlan?.source === 'inferred'}
             showActions={false}
             onExitPreview={() => {
               void exitPreview();
             }}
             onOpenChatGPT={handleOpenChatGPT}
-          />
+          />}
 
           <TelemetryDashboard
+            settings={settings}
             telemetry={telemetry}
             lang={resolvedLanguage}
             onOpenUrl={handleOpenUrl}
-            visibility={{
-              quickLinks: settings.showSidePanelQuickLinks,
-              realtimeAndCredits: settings.showSidePanelRealtimeAndCredits,
-              storage: settings.showSidePanelStorage,
-              analytics: settings.showSidePanelAnalytics,
-            }}
           />
 
           {settings.showSidePanelTokenSummary ? (
@@ -188,7 +202,7 @@ export function SidePanelApp() {
 
               <dl className="detail-list">
                 <div className="detail-row">
-                  <dt>{t('side.weeklyTokenLabel')}</dt>
+                  <dt>{tokenMetrics.some(m => m.periodLabel === 'rolling:7') ? t('dash.window7d') + ' Token' : t('side.weeklyTokenLabel')}</dt>
                   <dd>
                     {weeklyTokenCount !== null
                       ? `${formatBigIntWithCommas(weeklyTokenCount)} Token`
@@ -196,7 +210,7 @@ export function SidePanelApp() {
                   </dd>
                 </div>
                 <div className="detail-row">
-                  <dt>{t('side.monthlyTokenLabel')}</dt>
+                  <dt>{tokenMetrics.some(m => m.periodLabel === 'rolling:30') ? t('dash.window30d') + ' Token' : t('side.monthlyTokenLabel')}</dt>
                   <dd>
                     {monthlyTokenCount !== null
                       ? `${formatBigIntWithCommas(monthlyTokenCount)} Token`
@@ -206,9 +220,12 @@ export function SidePanelApp() {
                 <div className="detail-row">
                   <dt>{t('common.updatedAt')}</dt>
                   <dd>
-                    {activeSnapshot?.capturedAt
-                      ? formatCapturedAt(activeSnapshot.capturedAt, resolvedLanguage)
-                      : t('common.noData')}
+                    {tokenUpdatedAt.length
+                      ? tokenUpdatedAt.map(stamp => <div key={stamp}>
+                        {tokenUpdatedAt.length > 1 && (tokenMetrics.find(m => m.observedAt === stamp)?.period === 'weekly'
+                          ? t('dash.window7d') : t('dash.window30d'))}{' '}
+                        {formatCapturedAt(stamp, resolvedLanguage)}
+                      </div>) : t('common.noData')}
                   </dd>
                 </div>
               </dl>

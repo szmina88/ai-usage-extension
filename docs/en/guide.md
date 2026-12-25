@@ -8,16 +8,16 @@ Read the [privacy guide](privacy.md) before installation. To explore without con
 
 ## Choose the browser package
 
-Open the [v2.0.0 release](https://github.com/szmina88/ai-usage-extension/releases/tag/v2.0.0) and find **Assets**. GitHub also provides source archives that require a build first.
+Open the [v2.0.1 release](https://github.com/szmina88/ai-usage-extension/releases/tag/v2.0.1) and find **Assets**. GitHub also provides source archives that require a build first.
 
 | Browser | ZIP | Extensions page |
 | --- | --- | --- |
-| Chrome | `ai-usage-extension-chrome-v2.0.0.zip` | `chrome://extensions` |
-| Edge | `ai-usage-extension-edge-v2.0.0.zip` | `edge://extensions` |
+| Chrome | `ai-usage-extension-chrome-v2.0.1.zip` | `chrome://extensions` |
+| Edge | `ai-usage-extension-edge-v2.0.1.zip` | `edge://extensions` |
 
 1. Extract the ZIP into a permanent folder. Check that `manifest.json`, `popup.html` and `background.js` are together.
 2. Enter the address from the table in the browser you chose. Enable **Developer mode** and select **Load unpacked**.
-3. Choose the folder containing `manifest.json`. Look for **AI Usage Stats** version 2.0.0 in the list.
+3. Choose the folder containing `manifest.json`. Look for **AI Usage Stats** version 2.0.1 in the list.
 4. Pin the extension in the toolbar. Click its icon for the popup, the gear for settings or the side panel icon for details.
 
 If your organization blocks local extensions, contact your administrator. See the installation guides for [Chrome](https://developer.chrome.com/docs/extensions/get-started/tutorial/hello-world) and [Edge](https://learn.microsoft.com/en-us/microsoft-edge/extensions/getting-started/extension-sideloading).
@@ -26,9 +26,10 @@ If your organization blocks local extensions, contact your administrator. See th
 
 - **Bars show what remains.** In the example, 72% of the ChatGPT weekly allowance remains. Gemini shows 64% left and 36% used in its five-hour window. Its weekly window is separate.
 - **Token totals show consumption.** A total appears only when a matching figure is available. The side panel shows the full integer. A week or month may be a rolling window, so dates can differ from billing periods.
-- **Some percentages are estimates.** If the source gives a remaining count without a total for research or images, the panel estimates a percentage using a preset capacity. Check the provider’s page for the current allowance.
-- **A zero is a reading.** A dash indicates missing information. Google One credits have their own balance, independent of Gemini usage windows.
+- **Skydive shows an estimate.** It uses the remaining weekly allowance and may be constrained by a five-hour limit. Override the plan or switch to Deep Research in settings. Images show the reported count without a percentage when the total is unknown.
+- **Zero is a reading.** Missing initial quota values stay blank. Google One credits have a separate balance.
 - **Check the time label.** ChatGPT reset timestamps with a known zone are shown in UTC+8. A source that supplies only a clock time or relative description may retain that wording.
+- **Custom dates.** Keep a signed-in ChatGPT tab active and use the date picker in the side panel. Both dates count. Conversation details use the latest report independently.
 
 ## Preferences and exports
 

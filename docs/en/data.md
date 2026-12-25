@@ -2,7 +2,7 @@
 
 [Project home](../../README.en.md) · [简体中文](../zh-CN/data.md)
 
-The application version is `2.0.0`. Records with `schemaVersion: 1` use the first data format. These versions evolve independently. See [types.ts](../../src/shared/types.ts), [telemetryTypes.ts](../../src/shared/telemetryTypes.ts) and [geminiTypes.ts](../../src/shared/geminiTypes.ts).
+The application version is `2.0.1`. Records with `schemaVersion: 1` use the first data format. These versions evolve independently. See [types.ts](../../src/shared/types.ts), [telemetryTypes.ts](../../src/shared/telemetryTypes.ts) and [geminiTypes.ts](../../src/shared/geminiTypes.ts).
 
 ## A snapshot message
 

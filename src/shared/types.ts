@@ -1,11 +1,6 @@
 // Copyright 2026 szmina
 // SPDX-License-Identifier: Apache-2.0
 
-/**
- * These types describe persisted v1 records and messages between extension contexts.
- * A release version and a storage schema version change independently. Preserve
- * existing field meanings when adding optional data to a v1 record.
- */
 import type { GeminiTelemetryPatch } from './geminiTypes';
 import type { EndpointHttpStatusInfo, TelemetryPatch } from './telemetryTypes';
 
@@ -24,6 +19,7 @@ export type UsageMetric = {
   label: string;
   period: UsageMetricPeriod;
   periodLabel?: string;
+  observedAt?: string;
   unit: UsageMetricUnit;
   used?: string;
   limit?: string;
@@ -64,10 +60,41 @@ export type LanguagePreference = 'system' | ResolvedLanguage;
 export type ActivePlatform = 'chatgpt' | 'gemini';
 
 export type UsageFeatureToggles = {
+  showPopupModel: boolean;
+  showPopupWeekly: boolean;
+  showPopupMiddle: boolean;
+  showPopupImage: boolean;
+  showPopupReset: boolean;
+  showPopupSubscription: boolean;
   showPopupAccount: boolean;
   showPopupTokenRow: boolean;
   showPopupTelemetryStrip: boolean;
   enableJsonExport: boolean;
+  showSidePanelAccount: boolean;
+  showSidePanelTokenRow: boolean;
+  showSidePanelWeekly: boolean;
+  showSidePanelMiddle: boolean;
+  showSidePanelImage: boolean;
+  showSidePanelReset: boolean;
+  showSidePanelSubscription: boolean;
+  showSidePanelModel: boolean;
+  showSidePanelOffers: boolean;
+  showSidePanelResetHistory: boolean;
+  showSidePanelLimits: boolean;
+  showSidePanelCredits: boolean;
+  showSidePanelCreditEvents: boolean;
+  showSidePanelSeven: boolean;
+  showSidePanelThirty: boolean;
+  showSidePanelCustom: boolean;
+  showSidePanelWorkspace: boolean;
+  showSidePanelBreakdown: boolean;
+  showSidePanelTools: boolean;
+  showSidePanelHistory: boolean;
+  showSidePanelChats: boolean;
+  showSidePanelSpeed: boolean;
+  showSidePanelEffort: boolean;
+  showSidePanelChatList: boolean;
+  showSidePanelTitles: boolean;
   showSidePanelQuickLinks: boolean;
   showSidePanelRealtimeAndCredits: boolean;
   showSidePanelStorage: boolean;
@@ -84,7 +111,12 @@ export type UsageFeatureToggles = {
   showGeminiAiCredits: boolean;
 };
 
+export const SKYDIVE_PLANS = ['auto', 'plus', 'pro100', 'pro200', 'pro500', 'pro500-fastest', 'business-premium'] as const;
+export type SkydivePlan = (typeof SKYDIVE_PLANS)[number];
+
 export type UsageSettingsV1 = {
+  middleCard: 'skydive' | 'deep-research';
+  skydivePlan: SkydivePlan;
   theme: ThemePreference;
   language: LanguagePreference;
 } & UsageFeatureToggles;
@@ -118,12 +150,45 @@ export const STORAGE_KEYS = {
 } as const;
 
 export const DEFAULT_SETTINGS: UsageSettingsV1 = {
+  middleCard: 'skydive',
+  skydivePlan: 'auto',
   theme: 'light',
   language: 'system',
+  showPopupModel: true,
+  showPopupWeekly: true,
+  showPopupMiddle: true,
+  showPopupImage: true,
+  showPopupReset: true,
+  showPopupSubscription: true,
   showPopupAccount: true,
   showPopupTokenRow: true,
   showPopupTelemetryStrip: true,
   enableJsonExport: true,
+  showSidePanelAccount: true,
+  showSidePanelTokenRow: true,
+  showSidePanelWeekly: true,
+  showSidePanelMiddle: true,
+  showSidePanelImage: true,
+  showSidePanelReset: true,
+  showSidePanelSubscription: true,
+  showSidePanelModel: true,
+  showSidePanelOffers: true,
+  showSidePanelResetHistory: true,
+  showSidePanelLimits: true,
+  showSidePanelCredits: true,
+  showSidePanelCreditEvents: true,
+  showSidePanelSeven: true,
+  showSidePanelThirty: true,
+  showSidePanelCustom: true,
+  showSidePanelWorkspace: true,
+  showSidePanelBreakdown: true,
+  showSidePanelTools: true,
+  showSidePanelHistory: true,
+  showSidePanelChats: true,
+  showSidePanelSpeed: true,
+  showSidePanelEffort: true,
+  showSidePanelChatList: true,
+  showSidePanelTitles: true,
   showSidePanelQuickLinks: true,
   showSidePanelRealtimeAndCredits: true,
   showSidePanelStorage: true,
@@ -139,11 +204,11 @@ export const DEFAULT_SETTINGS: UsageSettingsV1 = {
 
 export const DEFAULT_PREVIEW_STATE: UsagePreviewStateV1 = {
   enabled: false,
-  weeklyPercent: '100',
-  deepResearchRemaining: '250',
-  deepResearchLimit: '250',
-  imageGenRemaining: '1000',
-  imageGenLimit: '1000',
+  weeklyPercent: '',
+  deepResearchRemaining: '',
+  deepResearchLimit: '',
+  imageGenRemaining: '',
+  imageGenLimit: '',
   weeklyTokensUsed: '',
   monthlyTokensUsed: '',
 };
@@ -151,12 +216,6 @@ export const DEFAULT_PREVIEW_STATE: UsagePreviewStateV1 = {
 export type QuotaCardStatusKey = 'healthy' | 'low' | 'critical' | 'empty' | 'missing';
 
 export type QuotaCardId = 'weekly-quota' | 'deep-research' | 'image-generation';
-
-export const QUOTA_CARD_ORDER: readonly QuotaCardId[] = [
-  'weekly-quota',
-  'deep-research',
-  'image-generation',
-] as const;
 
 export type UsageSnapshotChannel =
   | 'usage-page'
@@ -179,11 +238,13 @@ export type ExtensionMessage =
       type: 'USAGE_SNAPSHOT_PUSH';
       payload: UsageSnapshotV1;
       channel?: UsageSnapshotChannel;
+      profileKey?: string;
       accountHash?: string;
     }
   | {
       type: 'USAGE_TELEMETRY_PUSH';
       payload: TelemetryPatch;
+      profileKey?: string;
       accountHash?: string;
     }
   | {

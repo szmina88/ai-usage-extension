@@ -1,6 +1,6 @@
 # AI 用量统计隐私政策 · AI Usage Stats Privacy Policy
 
-**szmina** · 2026-12-14 · [English](#english) · [中文使用指南](docs/zh-CN/guide.md)
+**szmina** · v2.0.1 · 更新于 2026-12-25 · [English](#english) · [中文使用指南](docs/zh-CN/guide.md)
 
 本政策适用于 szmina 发布的 AI 用量统计浏览器扩展，涵盖 Chrome 版和 Microsoft Edge 版。扩展的用途是让你在浏览器中查看和导出自己的 AI 服务用量。使用前请确认你的账号和使用场景允许自动读取数据。
 
@@ -14,6 +14,8 @@
 | 用量与活动 | 统计可包括额度与重置时间、Token、存储空间、插件和技能用量、积分变动、Google One 本人及家庭成员的近期活动。部分会话标识经过哈希处理，用于区分和合并记录。 |
 | 登录状态与请求信息 | 浏览器可能随请求发送 Cookie。ChatGPT 页面脚本会在内存中暂存会话授权信息，供同一网站查询用量。扩展可能在本地保留 Gemini 查询路径和参数，供后续刷新。 |
 | 个人偏好 | 语言、外观、显示项目和所选平台用于在再次打开扩展时恢复界面。 |
+
+扩展可读取订阅、续费和重置卡历史信息，并通过 ChatGPT 页面及摘要请求匹配对话标题。标题保存在浏览器本地，导出 ChatGPT JSON 时移除。显示开关不会删除缓存。扩展使用 `alarms` 权限定时更新重置卡到期角标。
 
 ## 数据发送到哪里
 
@@ -36,7 +38,7 @@
 
 ## English
 
-**AI Usage Stats Privacy Policy** · Effective December 14, 2026 · Published by szmina
+**AI Usage Stats Privacy Policy** · v2.0.1 · Updated December 25, 2026 · szmina
 
 This policy covers the Chrome and Microsoft Edge editions of AI Usage Stats. The extension helps you view and export your own AI service usage. Check that your account and use case permit automated access before enabling it.
 
@@ -50,6 +52,8 @@ On supported ChatGPT, Gemini and Google One pages, the extension can read page c
 | Usage and activity | The dashboard can show limits, reset times, tokens, storage, plugin and skill counts, credit changes and recent personal or family activity from Google One. Hashed thread identifiers help match and combine records. |
 | Sessions and requests | The browser may send cookies with requests. The ChatGPT page script temporarily holds session authorization in memory for same-site usage requests. A Gemini query path and parameters may remain in local storage for later updates. |
 | Preferences | Language, theme, visible metrics and provider selection restore the interface when you reopen the extension. |
+
+The extension may read subscription dates and reset card activity and match titles from ChatGPT pages and summary requests. Titles stay in local browser storage and are omitted from ChatGPT JSON exports. Hiding titles does not clear the cache. The `alarms` permission schedules reset card badge updates.
 
 ### Where data goes
 

@@ -36,9 +36,9 @@ python scripts/build_handbook.py
 
 | 位置 | 用途 |
 | --- | --- |
-| `dist/chrome/ai-usage-extension-chrome-v2.0.0.zip` | Chrome 用户下载。 |
-| `dist/edge/ai-usage-extension-edge-v2.0.0.zip` | Edge 用户下载。 |
-| `dist/ai-usage-extension-docs-v2.0.0.zip` | 中英文离线手册与原文。 |
+| `dist/chrome/ai-usage-extension-chrome-v2.0.1.zip` | Chrome 用户下载。 |
+| `dist/edge/ai-usage-extension-edge-v2.0.1.zip` | Edge 用户下载。 |
+| `dist/ai-usage-extension-docs-v2.0.1.zip` | 中英文离线手册与原文。 |
 | `dist/SHA256SUMS.txt` | 核对两个浏览器安装包的 SHA-256 值。 |
 
 在 GitHub 上用同一提交创建版本标签和发布草稿。上传两个浏览器安装包、校验文件和本次构建的离线手册，确认文件名与文档链接一致。逐项记录[人工检查](testing.md)的结果，说明未验证的项目。发布后从公开链接下载附件，核对摘要和扩展清单。
@@ -48,8 +48,8 @@ python scripts/build_handbook.py
 Windows 用户可以在下载目录中运行以下命令，将输出与同一版本的 `SHA256SUMS.txt` 比较。
 
 ```powershell
-Get-FileHash -Algorithm SHA256 -LiteralPath .\ai-usage-extension-chrome-v2.0.0.zip
-Get-FileHash -Algorithm SHA256 -LiteralPath .\ai-usage-extension-edge-v2.0.0.zip
+Get-FileHash -Algorithm SHA256 -LiteralPath .\ai-usage-extension-chrome-v2.0.1.zip
+Get-FileHash -Algorithm SHA256 -LiteralPath .\ai-usage-extension-edge-v2.0.1.zip
 ```
 
 Linux 用户可以把两个浏览器安装包和校验文件放在同一目录后运行 `sha256sum -c SHA256SUMS.txt`。校验值可以发现下载损坏。请同时确认下载地址属于项目仓库。

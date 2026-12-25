@@ -1,6 +1,8 @@
 // Copyright 2026 szmina
 // SPDX-License-Identifier: Apache-2.0
 
+import { useQuotaClock } from '../../src/hooks/useQuotaClock';
+import { resetReminder } from '../../src/shared/resetReminder';
 import React, { useCallback, useEffect, useMemo } from 'react';
 import { GeminiPanel } from '../../src/components/GeminiPanel';
 import { QuotaPanel } from '../../src/components/QuotaPanel';
@@ -20,6 +22,7 @@ export function PopupApp() {
     activeSnapshot,
     readMeta,
     telemetry,
+    detectedPlan,
     geminiSnapshot,
     activePlatform,
     geminiAutoSyncing,
@@ -95,6 +98,7 @@ export function PopupApp() {
     settings.enableGeminiStats && settings.showPlatformSwitchButton;
   const effectivePlatform = settings.enableGeminiStats ? activePlatform : 'chatgpt';
 
+  const now = useQuotaClock();
   const telemetryMiniSegments = useMemo(() => {
     if (!telemetry || isSignedOut || !settings.showPopupTelemetryStrip) {
       return [];
@@ -107,12 +111,7 @@ export function PopupApp() {
       );
     }
 
-    const invCount =
-      telemetry.resetCreditsDetail?.availableCount ??
-      telemetry.whamUsage?.resetCreditsSummary.availableCount ??
-      null;
-    const appCount =
-      telemetry.whamUsage?.resetCreditsSummary.applicableAvailableCount ?? null;
+    const { count: invCount, applicable: appCount } = resetReminder(telemetry, now);
     if (invCount !== null || appCount !== null) {
       parts.push(
         t('quota.miniResetCards', {
@@ -129,7 +128,7 @@ export function PopupApp() {
     }
 
     return parts;
-  }, [telemetry, isSignedOut, settings.showPopupTelemetryStrip, t]);
+  }, [telemetry, isSignedOut, settings.showPopupTelemetryStrip, t, now]);
 
   if (effectivePlatform === 'gemini') {
     return (
@@ -183,6 +182,17 @@ export function PopupApp() {
             : undefined
         }
         showTokenRow={settings.showPopupTokenRow}
+        telemetry={telemetry}
+        showSubscription={settings.showPopupSubscription}
+        showModel={settings.showPopupModel}
+        showWeekly={settings.showPopupWeekly}
+        showMiddle={settings.showPopupMiddle}
+        showImage={settings.showPopupImage}
+        showReset={settings.showPopupReset}
+        middleCard={settings.middleCard}
+        skydivePlan={settings.skydivePlan}
+        skydivePlanType={detectedPlan?.tier ?? ''}
+        inferredTier={detectedPlan?.source === 'inferred'}
         onSwitchPlatform={
           canSwitchPlatform
             ? () => {

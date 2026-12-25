@@ -1,11 +1,8 @@
 // Copyright 2026 szmina
 // SPDX-License-Identifier: Apache-2.0
 
-/**
- * Pure conversion from provider response fields to display records. Use decimal
- * strings for large counters throughout storage and messaging. Only convert them
- * to BigInt for arithmetic, since JSON cannot serialize a BigInt directly.
- */
+import { windowPeriod } from '../shared/quotaWindow';
+import { cleanThreadTitle } from '../shared/threadTitle';
 import type {
   AttributionShareEntry,
   ConversationInitTelemetry,
@@ -149,10 +146,11 @@ function isPositiveDecimalString(value: string): boolean {
 function toNullableTimestampString(value: unknown): string | null {
   if (typeof value === 'string') {
     const trimmed = value.trim();
-    return trimmed !== '' ? trimmed : null;
+    if (!/^\d{10,13}$/.test(trimmed)) return trimmed !== '' ? trimmed : null;
+    value = Number(trimmed);
   }
   if (typeof value === 'number' && Number.isFinite(value) && value > 0) {
-    const d = new Date(value * 1000);
+    const d = new Date(value >= 1e12 ? value : value * 1000);
     if (!Number.isNaN(d.getTime())) {
       return d.toISOString();
     }
@@ -199,7 +197,7 @@ function addDecimalStrings(a: string, b: string): string {
 }
 
 /**
- * Computes a deterministic, pseudonymous 64-bit FNV-1a hex hash for local thread pairing/dedup.
+ * Computes a deterministic, non-PII 64-bit FNV-1a hex hash for local thread pairing/dedup.
  */
 export function hashThreadIdToKey(threadId: string): string {
   let hash = FNV_OFFSET_BASIS_64;
@@ -299,7 +297,8 @@ export function parseConversationInitTelemetry(
   const { limitsProgress: rawLimits, modelLimits: rawModelLimits } =
     locateConversationInitArrays(rawJson);
 
-  if (rawLimits === null && rawModelLimits === null) {
+  if (rawLimits === null && rawModelLimits === null &&
+      !(typeof rawJson.default_model_slug === 'string' && /^[a-z0-9._-]{1,96}$/i.test(rawJson.default_model_slug))) {
     return null;
   }
 
@@ -384,6 +383,8 @@ export function parseConversationInitTelemetry(
   return {
     capturedAt,
     limitsProgress,
+    ...(typeof rawJson.default_model_slug === 'string' && /^[a-z0-9._-]{1,96}$/i.test(rawJson.default_model_slug)
+      ? { defaultModel: rawJson.default_model_slug } : {}),
     modelLimitsCount: modelLimits.length,
     modelLimits,
   };
@@ -420,8 +421,8 @@ function parseSharedRateLimitWindow(
   let resetAt: string | undefined;
   let resetAtUnix: number | undefined;
   if (resetAtUnixRaw !== null && resetAtUnixRaw > 0) {
-    resetAtUnix = resetAtUnixRaw;
-    const resetDate = new Date(resetAtUnixRaw * 1000);
+    resetAtUnix = resetAtUnixRaw >= 1e12 ? resetAtUnixRaw / 1000 : resetAtUnixRaw;
+    const resetDate = new Date(resetAtUnix * 1000);
     if (!Number.isNaN(resetDate.getTime())) {
       resetAt = resetDate.toISOString();
     }
@@ -755,7 +756,8 @@ function parseWorkspaceMetricsRow(raw: unknown): WorkspaceUsageMetricsRow | null
   const uncachedBig = toNonNegativeBigInt(raw['uncached_text_input_tokens']) ?? 0n;
   const cachedBig = toNonNegativeBigInt(raw['cached_text_input_tokens']) ?? 0n;
   const outputBig = toNonNegativeBigInt(raw['text_output_tokens']) ?? 0n;
-  const totalBig = toNonNegativeBigInt(raw['text_total_tokens']) ?? 0n;
+  const totalBig = toNonNegativeBigInt(raw['text_total_tokens']);
+  if (totalBig === null) return null;
 
   return {
     turns,
@@ -953,6 +955,7 @@ export function parseDailyUsageBreakdownWindow(
   const units = toNonEmptyString(rawJson['units']);
   const dates: string[] = [];
 
+  const skydiveDays: { date: string; value: number; share: number }[] = [];
   let attributionTotalValue = 0;
   const byModelMap = new Map<string, number>();
   const byThreadSourceMap = new Map<string, number>();
@@ -973,6 +976,8 @@ export function parseDailyUsageBreakdownWindow(
     }
 
     if (Array.isArray(dayRaw['attribution'])) {
+      let sky: number | null = null;
+      let total = 0;
       for (const rec of dayRaw['attribution']) {
         if (!isRecord(rec)) {
           continue;
@@ -988,11 +993,14 @@ export function parseDailyUsageBreakdownWindow(
         const turnTrigger = toNonEmptyString(rec['turn_trigger']) ?? 'unknown';
         const surface = toNonEmptyString(rec['surface']) ?? 'unknown';
 
+        total += value;
+        if (model === 'skydive') sky = (sky ?? 0) + value;
         byModelMap.set(model, (byModelMap.get(model) ?? 0) + value);
         byThreadSourceMap.set(threadSource, (byThreadSourceMap.get(threadSource) ?? 0) + value);
         byTurnTriggerMap.set(turnTrigger, (byTurnTriggerMap.get(turnTrigger) ?? 0) + value);
         bySurfaceMap.set(surface, (bySurfaceMap.get(surface) ?? 0) + value);
       }
+      if (date && sky !== null && total > 0) skydiveDays.push({ date, value: sky, share: sky / total * 100 });
     }
 
     if (isRecord(dayRaw['product_surface_usage_values'])) {
@@ -1044,6 +1052,7 @@ export function parseDailyUsageBreakdownWindow(
     daysCount: dates.length,
     dates,
     attributionTotalValue,
+    ...(skydiveDays.length ? { skydiveDays } : {}),
     byModel: buildShareEntries(byModelMap, attributionTotalValue),
     byThreadSource: buildShareEntries(byThreadSourceMap, attributionTotalValue),
     byTurnTrigger: buildShareEntries(byTurnTriggerMap, attributionTotalValue),
@@ -1088,7 +1097,8 @@ export function parseDailyPluginMetricsWindow(
       const pluginName = toNonEmptyString(item['plugin_name']) ?? pluginId;
       const displayName = toNonEmptyString(item['display_name']) ?? pluginName;
       const marketplace = toNonEmptyString(item['marketplace']);
-      const count = toFiniteNumber(item['invocation_counts']) ?? 0;
+      const count = toFiniteNumber(item['invocation_counts']);
+      if (count === null || count < 0) continue;
 
       totalInvocations += count;
       const existing = pluginMap.get(pluginId);
@@ -1249,8 +1259,10 @@ export function parseThreadUsageQueryTelemetry(
       }
     }
 
+    const title = cleanThreadTitle(item.title);
     threads.push({
       threadKey,
+      ...(title ? { title } : {}),
       fiveHourLimitPercent,
       weeklyLimitPercent,
       balanceUsageCredits,
@@ -1376,6 +1388,60 @@ export function parseTelemetryResponse(
   capturedAt: string,
 ): TelemetryPatch | null {
   switch (endpoint) {
+    case 'reset-history': {
+      if (!isRecord(rawJson)) return null;
+      const from = toNullableTimestampString(rawJson.window_start);
+      const asOf = toNullableTimestampString(rawJson.as_of);
+      const rows = Array.isArray(rawJson.events) ? rawJson.events : null;
+      const count = toFiniteNumber(rawJson.count) ?? rows?.length ?? null;
+      if (!from || !asOf || !(Date.parse(from) <= Date.parse(asOf)) ||
+          count === null || count < 0 || !Number.isInteger(count)) return null;
+      const events = (rows ?? []).slice(0, 100).filter(isRecord).flatMap(row => {
+        const date = toNullableTimestampString(row.occurred_at);
+        if (!date || !Number.isFinite(Date.parse(date))) return [];
+        const kind: 'granted' | 'redeemed' | 'other' =
+          row.kind === 'granted' || row.kind === 'redeemed' ? row.kind : 'other';
+        return [{ kind, time: new Date(date).toISOString() }];
+      }).sort((a, b) => b.time.localeCompare(a.time));
+      return { endpoint, data: { capturedAt, from, asOf, count, ...(events.length ? { events } : {}), more: rawJson.more === true || !!rawJson.next_cursor } };
+    }
+    case 'credit-offers': {
+      if (!isRecord(rawJson)) return null;
+      const tiers = (list: unknown) => {
+        const rows = isRecord(list) ? list.tiers : list;
+        if (!Array.isArray(rows)) return [];
+        return rows.filter(isRecord).flatMap(row => {
+          const minimum = toFiniteNumber(row.minimum_quantity);
+          const percentOff = toFiniteNumber(row.percent_off);
+          return minimum !== null && minimum > 0 && percentOff !== null && percentOff > 0 && percentOff <= 100
+            ? [{ minimum, percentOff }] : [];
+        });
+      };
+      const offer = isRecord(rawJson.offer) ? rawJson.offer : rawJson;
+      return { endpoint, data: { capturedAt, once: tiers(offer.one_time ?? offer.once),
+        automatic: tiers(offer.auto_reload ?? offer.automatic) } };
+    }
+    case 'subscription': {
+      if (!isRecord(rawJson)) return null;
+      const ent = isRecord(rawJson.entitlement) ? rawJson.entitlement : {};
+      const plan = toNonEmptyString(ent.subscription_plan ?? rawJson.plan_type);
+      const active = toBooleanOrNull(ent.has_active_subscription ?? rawJson.is_active);
+      const willRenew = toBooleanOrNull(rawJson.will_renew);
+      const date = (input: unknown) => {
+        const text = toNullableTimestampString(input);
+        return text && Number.isFinite(Date.parse(text)) ? new Date(text).toISOString() : null;
+      };
+      const renewsAt = date(ent.renews_at);
+      const expiresAt = date(ent.expires_at);
+      const cancelsAt = date(ent.cancels_at);
+      const billingPeriod = toNonEmptyString(ent.billing_period ?? rawJson.billing_period);
+      if (!plan && active === null && willRenew === null && !renewsAt && !expiresAt && !cancelsAt) return null;
+      return { endpoint, data: { capturedAt, active, willRenew, renewsAt, expiresAt, cancelsAt,
+        ...(plan ? { plan } : {}), ...(billingPeriod ? { billingPeriod } : {}) } };
+    }
+    case 'auto-top-up':
+      return isRecord(rawJson) && typeof rawJson.is_enabled === 'boolean'
+        ? { endpoint, data: { capturedAt, enabled: rawJson.is_enabled } } : null;
     case 'conversation-init': {
       const data = parseConversationInitTelemetry(rawJson, capturedAt);
       return data ? { endpoint, data } : null;
@@ -1429,24 +1495,11 @@ export function parseTelemetryResponse(
 
 export function whamUsageToQuotaMetrics(data: WhamUsageTelemetry): UsageMetric[] {
   const candidates = [data.rateLimit.primaryWindow, data.rateLimit.secondaryWindow];
-  const weeklyWindow = candidates.find(
-    (win): win is SharedRateLimitWindow =>
-      win !== null && win.limitWindowSeconds === WEEKLY_WINDOW_SECONDS,
-  );
-  // Free plan (and some other plans) expose a 30-day monthly primary window (e.g. 2,592,000s) instead of 7-day weekly
-  const targetWindow =
-    weeklyWindow ?? data.rateLimit.primaryWindow ?? data.rateLimit.secondaryWindow;
-  if (!targetWindow) {
-    return [];
-  }
-
-  const isMonthly = targetWindow.limitWindowSeconds >= 2_419_200; // >= 28 days
-  const period =
-    targetWindow.limitWindowSeconds === WEEKLY_WINDOW_SECONDS
-      ? 'weekly'
-      : isMonthly
-        ? 'monthly'
-        : 'other';
+  const targetWindow = candidates.find(win => win && windowPeriod(win.limitWindowSeconds) === 'weekly')
+    ?? candidates.find(win => win && windowPeriod(win.limitWindowSeconds) === 'monthly')
+    ?? candidates.find(win => win !== null);
+  if (!targetWindow) return [];
+  const period = windowPeriod(targetWindow.limitWindowSeconds);
 
   let resetAt = targetWindow.resetAt;
   if (!resetAt && targetWindow.resetAfterSeconds !== undefined) {
@@ -1461,7 +1514,8 @@ export function whamUsageToQuotaMetrics(data: WhamUsageTelemetry): UsageMetric[]
   return [
     {
       id: 'weekly-quota',
-      label: isMonthly ? '月额度' : '周额度',
+      label: period === 'monthly' ? '月额度' : period === 'weekly' ? '周额度' : '时段额度',
+      ...(period === 'other' ? { periodLabel: String(targetWindow.limitWindowSeconds) } : {}),
       period,
       unit: 'percent',
       used: String(safeUsedPercent),
@@ -1507,22 +1561,21 @@ export function workspaceWindowToTokenMetric(
     return null;
   }
 
-  // A provider window can straddle a date boundary. These ranges describe
-  // observed window lengths. They do not imply a calendar week or month.
-  if (days >= 6 && days <= 8) {
+  if (!data.days.length) return null;
+  if (days === 7) {
     return {
       id: 'token-usage',
-      label: '本周已用',
+      label: '近 7 天', periodLabel: 'rolling:7',
       period: 'weekly',
       unit: 'tokens',
       used: data.summary.textTotalTokens,
     };
   }
 
-  if (days >= 28 && days <= 31) {
+  if (days === 30) {
     return {
       id: 'token-usage',
-      label: '本月已用',
+      label: '近 30 天', periodLabel: 'rolling:30',
       period: 'monthly',
       unit: 'tokens',
       used: data.summary.textTotalTokens,

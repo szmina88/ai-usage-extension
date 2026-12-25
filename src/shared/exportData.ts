@@ -105,7 +105,14 @@ export function buildUsageExportPayload(input: ExportDataInput): UsageExportPayl
     },
     readState: input.readMeta,
     quotaSnapshot: input.snapshot,
-    telemetry: input.telemetry,
+    // Titles are for local display only. Exclude them from exported usage records.
+    telemetry: input.telemetry?.threadUsage ? {
+      ...input.telemetry,
+      threadUsage: {
+        ...input.telemetry.threadUsage,
+        threads: input.telemetry.threadUsage.threads.map(({ title: _title, ...row }) => row),
+      },
+    } : input.telemetry,
   };
 
   return sanitizeForExport(rawPayload) as UsageExportPayloadV1;

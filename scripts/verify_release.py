@@ -44,7 +44,7 @@ def verify(browser):
         manifest = json.loads(bundle.read("manifest.json"))
         check(manifest["version"] == PACKAGE["version"], "Version mismatch")
         check(manifest["manifest_version"] == 3, "Expected Manifest V3")
-        check(set(manifest["permissions"]) == {"storage", "sidePanel"}, "Review permissions")
+        check(set(manifest["permissions"]) == {"storage", "sidePanel", "alarms"}, "Review permissions")
         check(set(manifest["host_permissions"]) == GOOGLE, "Review host permissions")
         check(not any(manifest.get(k) for k in (
             "optional_permissions", "optional_host_permissions", "externally_connectable",

@@ -15,6 +15,7 @@ For an offline look at the interface, run `npm run preview`. Both examples use i
 | Permission or site | Purpose |
 | --- | --- |
 | `storage` | Store usage, profile details, preferences and some sync state in `chrome.storage.local`. |
+| `alarms` | Update the toolbar badge at reset card expiry thresholds. |
 | `sidePanel` | Display details alongside the active tab. |
 | `chatgpt.com` | Content scripts read usage areas and selected responses on matching HTTPS pages. A page script also requests updates. |
 | `gemini.google.com` and `one.google.com` | Read limits and credits on the page. The background worker has host access to request updates and may briefly open the usage page. |
@@ -41,3 +42,5 @@ The export filter drops known credential keys and overly deep branches. **Report
 3. Preferences remain. To stop all page scripts, disable or remove the extension and reload any open provider pages. Delete downloaded reports separately.
 
 See [Security](../../SECURITY.md) for reporting guidance, [Architecture](architecture.md) for the data flow and [Data formats](data.md) for individual fields.
+
+Titles matched from ChatGPT pages and summary requests are stored locally for display. Hiding them does not clear the cache. ChatGPT JSON exports omit titles.

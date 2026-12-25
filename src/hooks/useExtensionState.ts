@@ -1,11 +1,7 @@
 // Copyright 2026 szmina
 // SPDX-License-Identifier: Apache-2.0
 
-/**
- * The popup, options page and side panel have independent React trees. Each tree
- * loads its initial state from local storage, then subscribes to updates. Closing
- * a popup can destroy its entire tree while a background request is still running.
- */
+import { resolveAutoTier } from '../shared/skydive';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   DEFAULT_SETTINGS,
@@ -48,6 +44,7 @@ export interface ExtensionStateResult {
   realSnapshot: UsageSnapshotV1 | null;
   readMeta: UsageReadMetaV1 | null;
   telemetry: UsageTelemetryV1 | null;
+  detectedPlan: ReturnType<typeof resolveAutoTier>;
   geminiSnapshot: GeminiSnapshotV1 | null;
   settings: UsageSettingsV1;
   activePlatform: ActivePlatform;
@@ -83,7 +80,9 @@ export function useExtensionState(): ExtensionStateResult {
   const autoSyncedGeminiRef = useRef(false);
   const autoSyncTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
+  const loadVersion = useRef(0);
   const loadAll = useCallback(async () => {
+    const version = ++loadVersion.current;
     try {
       const [snapshot, meta, storedTelemetry, storedGemini, storedSettings, platform] =
         await Promise.all([
@@ -94,6 +93,7 @@ export function useExtensionState(): ExtensionStateResult {
           getStoredSettings(),
           getStoredActivePlatform(),
         ]);
+      if (version !== loadVersion.current) return;
       setRealSnapshot(snapshot);
       setReadMeta(meta);
       setTelemetry(storedTelemetry);
@@ -106,7 +106,7 @@ export function useExtensionState(): ExtensionStateResult {
       storedPlatformRef.current = effectivePlatform;
       setStoredPlatformState(effectivePlatform);
     } finally {
-      setLoading(false);
+      if (version === loadVersion.current) setLoading(false);
     }
   }, []);
 
@@ -403,6 +403,7 @@ export function useExtensionState(): ExtensionStateResult {
     realSnapshot,
     readMeta,
     telemetry,
+    detectedPlan: readMeta?.state === 'signed-out' ? null : resolveAutoTier(telemetry),
     geminiSnapshot,
     settings,
     activePlatform,

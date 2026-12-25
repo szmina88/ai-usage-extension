@@ -1,11 +1,10 @@
 // Copyright 2026 szmina
 // SPDX-License-Identifier: Apache-2.0
 
-/**
- * MAIN runs alongside page scripts. Keep the current session in memory and keep
- * it out of messages, logs and storage. Only the selected usage and profile fields
- * should cross the page boundary. Communication with the page is visible to it.
- */
+import { RANGE_REQUEST, loadRange, customWindow } from '../src/shared/customAnalytics';
+import { analyticsDates } from '../src/shared/analyticsDates';
+import { watchThreadTitles } from '../src/adapter/threadTitles';
+import { cleanThreadTitle } from '../src/shared/threadTitle';
 import { defineContentScript } from 'wxt/utils/define-content-script';
 import { matchTelemetryEndpoint } from '../src/adapter/apiEndpoints';
 import { hashThreadIdToKey } from '../src/adapter/telemetryParsers';
@@ -146,7 +145,7 @@ function sanitizeLimitItem(raw: unknown): RawLimitItem | null {
 
 function projectConversationInit(
   json: unknown,
-): { limits_progress: RawLimitItem[]; model_limits: Record<string, unknown>[] } | null {
+): { default_model_slug?: string; limits_progress: RawLimitItem[]; model_limits: Record<string, unknown>[] } | null {
   if (!isRecord(json)) {
     return null;
   }
@@ -188,7 +187,8 @@ function projectConversationInit(
     }
   }
 
-  if (rawLimits === null && rawModelLimits === null) {
+  if (rawLimits === null && rawModelLimits === null &&
+      !(typeof json.default_model_slug === 'string' && /^[a-z0-9._-]{1,96}$/i.test(json.default_model_slug))) {
     return null;
   }
 
@@ -214,7 +214,8 @@ function projectConversationInit(
     );
   }
 
-  return { limits_progress, model_limits };
+  return { limits_progress, model_limits,
+    ...(typeof json.default_model_slug === 'string' ? { default_model_slug: json.default_model_slug } : {}) };
 }
 
 function projectRateLimitWindow(raw: unknown): Record<string, unknown> | null {
@@ -496,13 +497,14 @@ function projectThreadUsageQuery(json: unknown): Record<string, unknown> | null 
   }
   const out = pickFields(json, ['comparison_plan', 'data_as_of'] as const);
   out['threads'] = json['threads'].filter(isRecord).map((item, idx) => {
-    // NEVER send raw thread_id across worlds — compute pseudonymous 64-bit FNV-1a key in MAIN world
+    // NEVER send raw thread_id across worlds — compute non-PII 64-bit FNV-1a key in MAIN world
     const rawThreadId =
       typeof item['thread_id'] === 'string' && item['thread_id'].trim() !== ''
         ? item['thread_id'].trim()
         : `idx:${idx}`;
     const threadOut: Record<string, unknown> = {
       thread_key: hashThreadIdToKey(rawThreadId),
+      title: cleanThreadTitle(item.title),
       ...pickFields(item, [
         'five_hour_limit_percent',
         'weekly_limit_percent',
@@ -569,6 +571,39 @@ function projectPlanLimitHistory(json: unknown): Record<string, unknown> | null 
 
 function projectTelemetryPayload(endpoint: TelemetryEndpointId, json: unknown): unknown | null {
   switch (endpoint) {
+    case 'reset-history':
+      return isRecord(json) && Array.isArray(json.events) ? {
+        ...pickFields(json, ['window_start', 'as_of']),
+        count: json.events.length, more: Boolean(json.next_cursor),
+        events: json.events.slice(0, 100).map((event: unknown) => {
+          if (!isRecord(event)) return {};
+          const { kind, occurred_at } = event;
+          return {
+            kind: kind === 'granted' || kind === 'redeemed' ? kind : 'other',
+            occurred_at: typeof occurred_at === 'number' ||
+              (typeof occurred_at === 'string' && /^[0-9TZ.:+ -]{10,40}$/.test(occurred_at)) ? occurred_at : null,
+          };
+        }),
+      } : null;
+    case 'credit-offers': {
+      if (!isRecord(json) || !isRecord(json.offer)) return null;
+      const tiers = (x: unknown) => isRecord(x) && Array.isArray(x.tiers)
+        ? x.tiers.filter(isRecord).map(v => pickFields(v, ['minimum_quantity', 'percent_off'])) : [];
+      return { once: tiers(json.offer.one_time), automatic: tiers(json.offer.auto_reload) };
+    }
+    case 'subscription': {
+      if (!isRecord(json)) return null;
+      const entitlement = isRecord(json.entitlement) ? json.entitlement : {};
+      return {
+        ...pickFields(json, ['plan_type', 'will_renew', 'is_active', 'billing_period']),
+        entitlement: pickFields(entitlement, [
+          'subscription_plan', 'renews_at', 'expires_at', 'cancels_at',
+          'billing_period', 'has_active_subscription',
+        ]),
+      };
+    }
+    case 'auto-top-up':
+      return isRecord(json) ? pickFields(json, ['is_enabled']) : null;
     case 'conversation-init':
       return projectConversationInit(json);
     case 'wham-usage':
@@ -702,28 +737,6 @@ function readHeadersFromInitOrRequest(
   return result;
 }
 
-function formatLocalYmd(date: Date): string {
-  const y = date.getFullYear();
-  const m = String(date.getMonth() + 1).padStart(2, '0');
-  const d = String(date.getDate()).padStart(2, '0');
-  return `${y}-${m}-${d}`;
-}
-
-function computeLocalDateWindows(): { start7: string; start30: string; end: string } {
-  const now = new Date();
-  const endDate = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-  const start7Date = new Date(endDate);
-  start7Date.setDate(endDate.getDate() - 6);
-  const start30Date = new Date(endDate);
-  start30Date.setDate(endDate.getDate() - 29);
-
-  return {
-    start7: formatLocalYmd(start7Date),
-    start30: formatLocalYmd(start30Date),
-    end: formatLocalYmd(endDate),
-  };
-}
-
 function isSignedOutPathname(): boolean {
   const lower = window.location.pathname.toLowerCase();
   return lower.startsWith('/auth/') || lower === '/login';
@@ -812,6 +825,17 @@ export default defineContentScript({
     let latestInitBuffer: BufferedLimitsPayload | null = null;
     let latestProfileBuffer: SafeAccountProfile | null = null;
 
+    let titleWatch: ReturnType<typeof watchThreadTitles>;
+    let titleEpoch = 0;
+    const clearThreadTitles = () => {
+      titleWatch?.stop();
+      titleWatch = undefined;
+      titleEpoch++;
+      for (const [key, entry] of bufferedApiMap) {
+        if (entry.endpoint === 'thread-usage-query-v2') bufferedApiMap.delete(key);
+      }
+    };
+
     const emitSafeProfile = (profile: SafeAccountProfile): void => {
       const merged: SafeAccountProfile = {
         ...(latestProfileBuffer?.email ? { email: latestProfileBuffer.email } : {}),
@@ -822,6 +846,8 @@ export default defineContentScript({
         ...(profile.avatarUrl ? { avatarUrl: profile.avatarUrl } : {}),
         updatedAt: profile.updatedAt,
       };
+      if (latestProfileBuffer?.email && merged.email &&
+          latestProfileBuffer.email.toLowerCase() !== merged.email.toLowerCase()) clearThreadTitles();
       latestProfileBuffer = merged;
       try {
         window.postMessage(
@@ -851,7 +877,15 @@ export default defineContentScript({
     let didAutoSync = false;
     let syncInFlight = false;
     let lastSyncCompletedAt = 0;
+    let lastAnalyticsDay = '';
+    let analyticsRetryAt = 0;
     let lastManualSyncAt = 0;
+    let lastImageRead = 0;
+    let lastSubscriptionRead = 0;
+    let lastTopUpRead = 0;
+    let imageRetryAt = 0;
+    let pendingLive = false;
+    let followUp: ReturnType<typeof setTimeout> | undefined;
     let rateLimitBackoffUntil = 0;
     let consecutive429Count = 0;
     let authBlockedUntil = 0;
@@ -903,9 +937,10 @@ export default defineContentScript({
     };
 
     const emitApiStatus = (endpoint: TelemetryEndpointId, status: number): void => {
-      if (status !== 401 && status !== 403 && status !== 429) {
+      if (endpoint !== 'conversation-init' && status !== 401 && status !== 403 && status !== 429) {
         return;
       }
+      if (status === 401) clearThreadTitles();
       const entry: BufferedStatusEntry = {
         endpoint,
         status,
@@ -930,13 +965,23 @@ export default defineContentScript({
     const handleCapturedJson = (
       match: { endpoint: TelemetryEndpointId; window: QueryWindowMeta },
       json: unknown,
+      requestedAt = Date.now(),
     ): void => {
       try {
         const projected = projectTelemetryPayload(match.endpoint, json);
         if (projected === null) {
+          if (match.endpoint === 'conversation-init') emitApiStatus(match.endpoint, 0);
           return;
         }
-        const capturedAt = new Date().toISOString();
+        const capturedAt = new Date(requestedAt).toISOString();
+        if (match.endpoint === 'conversation-init' && isRecord(projected) &&
+            Array.isArray(projected.limits_progress) &&
+            projected.limits_progress.some(item => isRecord(item) && item.feature_name === 'image_gen' && item.remaining != null)) {
+          lastImageRead = requestedAt;
+          imageRetryAt = 0;
+        }
+        if (match.endpoint === 'subscription') lastSubscriptionRead = requestedAt;
+        if (match.endpoint === 'auto-top-up') lastTopUpRead = requestedAt;
         bufferedStatusMap.delete(match.endpoint);
 
         const entry: BufferedApiEntry = {
@@ -945,8 +990,31 @@ export default defineContentScript({
           payload: projected,
           capturedAt,
         };
+        if (match.endpoint === 'thread-usage-query-v2') {
+          const newer = [...bufferedApiMap.values()].some(item =>
+            item.endpoint === match.endpoint && item.capturedAt > capturedAt);
+          if (newer) return;
+          titleWatch?.stop();
+        }
         bufferApiEntry(entry);
         emitApiPayload(entry);
+
+        if (match.endpoint === 'thread-usage-query-v2') {
+          const account = volatileAccountId;
+          titleWatch = watchThreadTitles(document, json, projected, () => emitApiPayload(entry),
+            async (ids, signal) => {
+              if (!originalFetch || !volatileAuthHeader || account !== volatileAccountId ||
+                  isSignedOutPathname() || Date.now() < Math.max(rateLimitBackoffUntil, authBlockedUntil)) return;
+              const response = await originalFetch('/backend-api/conversations/by-work-thread', {
+                method: 'POST', credentials: 'include', signal, redirect: 'error',
+                headers: { ...buildReadOnlyHeaders(), 'Content-Type': 'application/json' },
+                body: JSON.stringify({ thread_ids: ids }),
+              });
+              if (response.status === 429) rateLimitBackoffUntil = Date.now() + RATE_LIMIT_BASE_BACKOFF_MS;
+              if (!response.ok || account !== volatileAccountId) return;
+              return response.json();
+            });
+        }
 
         // Preserve backward compatibility with INIT_EVENT_SOURCE consumers
         if (
@@ -1012,8 +1080,8 @@ export default defineContentScript({
       return headers;
     };
 
-    const executeReadOnlySync = async (
-      mode: 'full' | 'live',
+    const executeUsageSync = async (
+      mode: 'full' | 'live' | 'quick',
       isManual: boolean,
     ): Promise<void> => {
       if (!originalFetch || syncInFlight || isSignedOutPathname()) {
@@ -1021,12 +1089,10 @@ export default defineContentScript({
       }
 
       const now = Date.now();
+      if (now < rateLimitBackoffUntil || now < authBlockedUntil) return;
+      if (mode === 'quick' && now - lastSyncCompletedAt < 15000) return;
       if (isManual) {
         if (now - lastManualSyncAt < MANUAL_REFRESH_COOLDOWN_MS) {
-          return;
-        }
-      } else {
-        if (now < rateLimitBackoffUntil || now < authBlockedUntil) {
           return;
         }
       }
@@ -1044,7 +1110,9 @@ export default defineContentScript({
           return;
         }
 
-        const { start7, start30, end } = computeLocalDateWindows();
+        const { start7, start30, end } = analyticsDates();
+        if (end !== lastAnalyticsDay && now >= analyticsRetryAt) mode = 'full';
+        if (mode === 'full') analyticsRetryAt = now + 60000;
         const batch1Urls =
           mode === 'full'
             ? [
@@ -1059,15 +1127,29 @@ export default defineContentScript({
                 '/backend-api/wham/rate-limit-reset-credits',
               ];
 
+        // Refresh only the quota fields. Never copy a conversation ID, message or project.
+        if (now >= imageRetryAt && now - lastImageRead > 15000) {
+          batch1Urls.splice(1, 0, '/backend-api/conversation/init');
+        }
+        if (volatileAccountId && now - lastSubscriptionRead > 15 * 60000) {
+          batch1Urls.push('/backend-api/subscriptions?account_id=' + encodeURIComponent(volatileAccountId));
+        }
+        if (now - lastTopUpRead > 15 * 60000) {
+          batch1Urls.push('/backend-api/subscriptions/auto_top_up/settings?include_payment_method=false');
+        }
         const batch2Urls =
           mode === 'full'
             ? [
+                '/backend-api/wham/rate-limit-reset-credits/history',
+                '/backend-api/subscriptions/credits/discount-offer',
                 '/backend-api/wham/usage/plan_limit_history?days=7',
                 `/backend-api/wham/analytics/daily-workspace-usage-counts?start_date=${start7}&end_date=${end}&group_by=day`,
                 `/backend-api/wham/analytics/daily-workspace-usage-counts?start_date=${start30}&end_date=${end}&group_by=day`,
                 `/backend-api/wham/usage/daily-token-usage-breakdown?start_date=${start7}&end_date=${end}&group_by=day`,
                 `/backend-api/wham/usage/daily-token-usage-breakdown?start_date=${start30}&end_date=${end}&group_by=day`,
+                `/backend-api/wham/analytics/daily-plugin-usage-metrics?start_date=${start7}&end_date=${end}&group_by=day`,
                 `/backend-api/wham/analytics/daily-plugin-usage-metrics?start_date=${start30}&end_date=${end}&group_by=day`,
+                `/backend-api/wham/analytics/daily-skill-usage-metrics?start_date=${start7}&end_date=${end}&group_by=day`,
                 `/backend-api/wham/analytics/daily-skill-usage-metrics?start_date=${start30}&end_date=${end}&group_by=day`,
               ]
             : [
@@ -1079,16 +1161,31 @@ export default defineContentScript({
           const headers = buildReadOnlyHeaders();
           for (const path of paths) {
             const fullUrl = `${window.location.origin}${path}`;
-            const match = matchTelemetryEndpoint(fullUrl, 'GET', window.location.origin);
+            const initLimits = path === '/backend-api/conversation/init';
+            const method = initLimits ? 'POST' : 'GET';
+            const match = matchTelemetryEndpoint(fullUrl, method, window.location.origin);
             if (!match) {
               continue;
             }
             try {
+              const requestedAt = Date.now();
               const res = await originalFetch(fullUrl, {
-                method: 'GET',
+                method,
                 credentials: 'include',
-                headers,
+                signal: AbortSignal.timeout(10000),
+                cache: 'no-store',
+                headers: initLimits ? { ...headers, 'Content-Type': 'application/json' } : headers,
+                ...(initLimits ? { body: JSON.stringify({
+                  conversation_origin: 'tpp', requested_default_model: null, system_hints: null,
+                  timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+                  timezone_offset_min: new Date().getTimezoneOffset(),
+                }) } : {}),
               });
+              if (initLimits && !res.ok) {
+                imageRetryAt = Date.now() + 300000;
+                if (![401, 403, 429].includes(res.status)) emitApiStatus(match.endpoint, res.status);
+              }
+              if (headers['chatgpt-account-id'] !== volatileAccountId && volatileAccountId) return false;
               if (!res) {
                 continue;
               }
@@ -1112,19 +1209,21 @@ export default defineContentScript({
               if (res.ok) {
                 consecutive429Count = 0;
                 const json: unknown = await res.json();
-                handleCapturedJson(match, json);
+                handleCapturedJson(match, json, requestedAt);
               }
             } catch {
-              // Non-blocking: ignore individual fetch/parse errors
+              if (initLimits) emitApiStatus(match.endpoint, 0);
+              // Keep other independent readings available.
             }
           }
           return true;
         };
 
         const batch1Ok = await runSequentialBatch(batch1Urls);
-        if (batch1Ok) {
-          await runSequentialBatch(batch2Urls);
-        }
+        if (!batch1Ok) return;
+        if (mode !== 'quick' && !(await runSequentialBatch(batch2Urls))) return;
+
+        if (mode === 'full') lastAnalyticsDay = end;
 
         // Fetch non-credential account email, nickname & avatar once if not yet captured
         if (
@@ -1137,6 +1236,7 @@ export default defineContentScript({
               method: 'GET',
               credentials: 'include',
               headers: buildReadOnlyHeaders(),
+              signal: AbortSignal.timeout(10000),
             });
             if (meRes && meRes.ok) {
               const meJson: unknown = await meRes.json();
@@ -1152,6 +1252,10 @@ export default defineContentScript({
         // Never disrupt ChatGPT page execution
       } finally {
         syncInFlight = false;
+        if (pendingLive) {
+          pendingLive = false;
+          scheduleLiveRefresh();
+        }
       }
     };
 
@@ -1165,47 +1269,51 @@ export default defineContentScript({
           return;
         }
         didAutoSync = true;
-        void executeReadOnlySync('full', false);
+        void executeUsageSync('full', false);
       }, delayMs);
     };
 
     const scheduleLiveRefresh = (): void => {
-      try {
-        if (!didAutoSync || syncInFlight || isSignedOutPathname()) {
-          return;
-        }
-        if (typeof document !== 'undefined' && document.visibilityState !== 'visible') {
-          return;
-        }
-        const now = Date.now();
-        if (now < rateLimitBackoffUntil || now < authBlockedUntil) {
-          return;
-        }
-        if (now - lastSyncCompletedAt < AUTO_REFRESH_COOLDOWN_MS) {
-          return;
-        }
-        if (liveRefreshTimer !== null) {
-          clearTimeout(liveRefreshTimer);
-        }
-        liveRefreshTimer = setTimeout(() => {
-          liveRefreshTimer = null;
-          if (typeof document !== 'undefined' && document.visibilityState !== 'visible') {
-            return;
-          }
-          const checkNow = Date.now();
-          if (
-            syncInFlight ||
-            checkNow < rateLimitBackoffUntil ||
-            checkNow < authBlockedUntil ||
-            checkNow - lastSyncCompletedAt < AUTO_REFRESH_COOLDOWN_MS
-          ) {
-            return;
-          }
-          void executeReadOnlySync('live', false);
-        }, AUTO_REFRESH_DEBOUNCE_MS);
-      } catch {
-        // Never disrupt page execution
+      if (!didAutoSync || isSignedOutPathname() || document.hidden) return;
+      if (syncInFlight) { pendingLive = true; return; }
+      if (liveRefreshTimer !== null) return;
+      const due = Math.max(lastSyncCompletedAt + AUTO_REFRESH_COOLDOWN_MS,
+        rateLimitBackoffUntil, authBlockedUntil);
+      liveRefreshTimer = setTimeout(() => {
+        liveRefreshTimer = null;
+        if (document.hidden) return;
+        if (syncInFlight) { pendingLive = true; return; }
+        void executeUsageSync('live', false);
+      }, Math.max(AUTO_REFRESH_DEBOUNCE_MS, due - Date.now()));
+    };
+
+    let rangeBusy = false;
+    let nextRangeAt = 0;
+    const queryRange = async (start:string, end:string, port:MessagePort) => {
+      if (rangeBusy || Date.now() < Math.max(nextRangeAt, rateLimitBackoffUntil, authBlockedUntil)) {
+        port.postMessage({status:429});
+        port.close();
+        return;
       }
+      rangeBusy = true;
+      nextRangeAt = Date.now() + 2000;
+      const epoch = titleEpoch;
+      const account = volatileAccountId;
+      try {
+        if (!originalFetch || isSignedOutPathname()) throw Error();
+        await ensureVolatileAuth();
+        if (!volatileAuthHeader) throw Error();
+        const headers = buildReadOnlyHeaders();
+        const current = () => epoch === titleEpoch && account === volatileAccountId;
+        const result = await loadRange(start, end, async path => {
+          if (!current()) throw Error();
+          return originalFetch(path, { method:'GET', credentials:'include', headers,
+            cache:'no-store', redirect:'error', signal:AbortSignal.timeout(10000) });
+        }, projectTelemetryPayload);
+        if (result.status === 429) rateLimitBackoffUntil = Date.now() + RATE_LIMIT_BASE_BACKOFF_MS;
+        port.postMessage(current() && result.status !== 401 ? result : {status:401});
+      } catch { port.postMessage({status:401}); }
+      finally { rangeBusy = false; port.close(); }
     };
 
     // Listen for ISOLATED handshake & manual refresh requests
@@ -1218,6 +1326,11 @@ export default defineContentScript({
       }
 
       const source = event.data['source'];
+      if (source === RANGE_REQUEST && event.ports[0] && typeof event.data.start === 'string' &&
+          typeof event.data.end === 'string' && customWindow(event.data.start,event.data.end)) {
+        void queryRange(event.data.start,event.data.end,event.ports[0]);
+        return;
+      }
       if (source === INIT_READY_SOURCE) {
         for (const entry of bufferedApiMap.values()) {
           emitApiPayload(entry);
@@ -1248,9 +1361,17 @@ export default defineContentScript({
 
       if (source === REFRESH_ALL_SOURCE) {
         didAutoSync = true;
-        void executeReadOnlySync('full', true);
+        void executeUsageSync(event.data.quick === true ? 'quick' : 'full', true);
       }
     });
+
+    // Refresh once at the new calendar day, including after sleeping or returning to a hidden tab.
+    const refreshNewDay = () => {
+      if (!document.hidden && didAutoSync && Date.now() >= analyticsRetryAt &&
+          analyticsDates().end !== lastAnalyticsDay) void executeUsageSync('full', false);
+    };
+    setInterval(refreshNewDay, 15000);
+    document.addEventListener('visibilitychange', refreshNewDay);
 
     // Live refresh when ChatGPT tab returns to foreground after > 60s
     if (typeof document !== 'undefined') {
@@ -1293,6 +1414,16 @@ export default defineContentScript({
             authBlockedUntil = 0;
           }
           if (captured.accountId) {
+            if (volatileAccountId && captured.accountId !== volatileAccountId) {
+              lastImageRead = lastTopUpRead = lastSubscriptionRead = imageRetryAt = 0;
+              clearThreadTitles();
+              lastAnalyticsDay = '';
+              analyticsRetryAt = 0;
+              bufferedApiMap.clear();
+              latestInitBuffer = null;
+              latestProfileBuffer = null;
+              scheduleLiveRefresh();
+            }
             volatileAccountId = captured.accountId;
           }
           if (captured.deviceId) {
@@ -1316,7 +1447,17 @@ export default defineContentScript({
           info.method === 'GET' &&
           isAccountProfilePath(sameOriginPath);
 
+        const requestedAt = Date.now();
+        const requestAccount = volatileAccountId;
+        const epoch = titleEpoch;
         const responsePromise = originalFetch(input, init);
+        if (sameOriginPath === '/backend-api/conversations/by-work-thread' && info?.method === 'POST') {
+          const watch = titleWatch;
+          responsePromise.then(response => response.ok ? response.clone().json() : null)
+            .then(json => {
+              if (watch && watch === titleWatch && epoch === titleEpoch) watch.receive(json);
+            }).catch(() => undefined);
+        }
 
         if (isProfileCall) {
           responsePromise
@@ -1345,13 +1486,16 @@ export default defineContentScript({
                 return;
               }
               if (!response.ok) {
+                if (match.endpoint === 'conversation-init') emitApiStatus(match.endpoint, response.status);
                 return;
               }
               return response
                 .clone()
                 .json()
                 .then((json) => {
-                  handleCapturedJson(match, json);
+                  if (requestAccount && requestAccount !== volatileAccountId) return;
+                  if (match.endpoint === 'thread-usage-query-v2' && epoch !== titleEpoch) return;
+                  handleCapturedJson(match, json, requestedAt);
                   if (match.endpoint === 'conversation-init' && didAutoSync) {
                     scheduleLiveRefresh();
                   }
@@ -1365,6 +1509,9 @@ export default defineContentScript({
             .then((response) => {
               if (response && response.ok) {
                 scheduleLiveRefresh();
+                // A streamed turn can finish well after its HTTP headers arrive.
+                clearTimeout(followUp);
+                followUp = setTimeout(scheduleLiveRefresh, 65000);
               }
             })
             .catch(() => undefined);

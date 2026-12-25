@@ -14,6 +14,10 @@ export type TelemetryEndpointRule = {
 };
 
 export const TELEMETRY_ENDPOINT_IDS: readonly TelemetryEndpointId[] = [
+  'reset-history',
+  'credit-offers',
+  'subscription',
+  'auto-top-up',
   'conversation-init',
   'wham-usage',
   'rate-limit-reset-credits',
@@ -34,6 +38,26 @@ export function isTelemetryEndpointId(value: unknown): value is TelemetryEndpoin
 }
 
 const TELEMETRY_ENDPOINT_RULES: readonly TelemetryEndpointRule[] = [
+  {
+    endpoint: 'reset-history',
+    method: 'GET',
+    matchesPath: path => path === '/backend-api/wham/rate-limit-reset-credits/history',
+  },
+  {
+    endpoint: 'credit-offers',
+    method: 'GET',
+    matchesPath: path => path === '/backend-api/subscriptions/credits/discount-offer',
+  },
+  {
+    endpoint: 'subscription',
+    method: 'GET',
+    matchesPath: (path) => path === '/backend-api/subscriptions',
+  },
+  {
+    endpoint: 'auto-top-up',
+    method: 'GET',
+    matchesPath: (path) => path === '/backend-api/subscriptions/auto_top_up/settings',
+  },
   {
     endpoint: 'conversation-init',
     method: 'POST',

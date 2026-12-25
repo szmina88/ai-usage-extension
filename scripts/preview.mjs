@@ -58,10 +58,21 @@ try {
   await mkdir('dist/preview', { recursive: true });
   for (const lang of ['zh-CN', 'en']) {
     const zh = lang === 'zh-CN';
-    const left = renderToStaticMarkup(createElement(QuotaPanel, {
-      ...controls, lang, theme: 'light', snapshot: mockUsage,
-      readMeta: { state: 'ready', updatedAt: observedAt }, isPreview: false,
-    }));
+    // The sample quota reset dates are relative to the fixture, not the build date.
+    const realNow = Date.now;
+    let left;
+    try {
+      Date.now = () => Date.parse(observedAt);
+      left = renderToStaticMarkup(createElement(QuotaPanel, {
+        ...controls, lang, theme: 'light', snapshot: mockUsage, skydivePlan: 'pro200',
+        readMeta: { state: 'ready', updatedAt: observedAt }, isPreview: false,
+      }));
+    } finally {
+      Date.now = realNow;
+    }
+    if (!left.includes('Skydive') || !left.includes('72%') || !left.includes('850')) {
+      throw new Error('Missing sample quota readings');
+    }
     const right = renderToStaticMarkup(createElement(GeminiPanel, {
       ...controls, lang, theme: 'dark', geminiSnapshot: mockGemini,
       variant: 'popup', showFiveHour: true, showWeekly: true, showAiCredits: true,
